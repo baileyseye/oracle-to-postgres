@@ -59,8 +59,8 @@ oracle-to-postgres/
 ├── docker-compose.yaml          # gvenzl/oracle-free:23-slim (1521) + postgres:17-alpine (5432)
 ├── module-frontend/             # standalone React 19 + Vite витрина и LIVE-панель
 │
-├── KODA.md                      # ПРАВИЛА КОДА — читать перед любой правкой (.gitignore)
-├── LIQUIBASE-ARCHITECTURE.md    # ПРАВИЛА МИГРАЦИЙ — читать перед любой миграцией (.gitignore)
+├── KODA.md                      # ПРАВИЛА КОДА: читать перед любой правкой (.gitignore)
+├── LIQUIBASE-ARCHITECTURE.md    # ПРАВИЛА МИГРАЦИЙ: читать перед любой миграцией (.gitignore)
 ├── README.md                    # этот файл (карта проекта)
 │
 ├── module-oracle/               # SOURCE (legacy), порт 8081, префикс /api/v1/oracle
@@ -566,7 +566,7 @@ MIGRATION_MODE=initial-load \
   java -jar module-migration/build/libs/module-migration-0.0.1-SNAPSHOT.jar
 curl -X POST "http://localhost:8083/api/v1/migration/run"
 
-# 8. альтернатива без остановки — зеркальная синхронизация
+# 8. альтернатива без остановки: зеркальная синхронизация
 MIGRATION_MODE=mirror java -jar module-migration/build/libs/module-migration-0.0.1-SNAPSHOT.jar
 curl -X POST "http://localhost:8083/api/v1/migration/run"
 
@@ -821,7 +821,7 @@ server.port: 8082
 spring.datasource.url:      jdbc:oracle:thin:@//localhost:1521/FREEPDB1
 spring.datasource.hikari.pool-name: migration-source-hikari
 spring.datasource.hikari.connection-test-query: SELECT 1 FROM DUAL
-migration.mode: ${MIGRATION_MODE:initial-load}  # альтернатива: mirror — зеркальная синхронизация без даунтайма
+migration.mode: ${MIGRATION_MODE:initial-load}  # альтернатива: mirror, зеркальная синхронизация без даунтайма
 migration.initial-load.chunk-size: 50000
 migration.initial-load.truncate-target: ${MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET:true}
 migration.initial-load.resume: false
