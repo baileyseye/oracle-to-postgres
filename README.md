@@ -9,11 +9,11 @@
 </p>
 
 Демонстрационный проект: **два независимых Spring Boot приложения** с идентичной структурой слоёв и
-одинаковой бизнес-логикой (CRUD над `User` и `Order`), но разными СУБД — **Oracle** и **PostgreSQL**.
-Четвёртый модуль — schema migration, который строит PostgreSQL-схему по Oracle. Третий —
-data migration, который переносит данные в уже готовую схему.
+одинаковой бизнес-логикой (CRUD над `User` и `Order`), но разными СУБД: **Oracle** и **PostgreSQL**.
+Четвёртый модуль называется schema migration: он строит PostgreSQL-схему по Oracle. Третий
+называется data migration, он переносит данные в уже готовую схему.
 
-Смысл проекта — сравнить поведение одного и того же JPA-кода на двух диалектах при полностью
+Смысл проекта: сравнить поведение одного и того же JPA-кода на двух диалектах при полностью
 разделённых схемах, конфигурациях и Liquibase-миграциях, а затем выполнить реальный перенос
 схемы и данных. Есть два режима target:
 
@@ -22,12 +22,12 @@ data migration, который переносит данные в уже гот�
 
 Режим переноса данных выбирается env `MIGRATION_MODE`:
 
-- `initial-load` (**по умолчанию**) — миграция с остановкой окружения: `COPY`, сохранение
+- `initial-load` (**по умолчанию**): миграция с остановкой окружения: `COPY`, сохранение
   source id, чанковые коммиты, без upsert и stale-логики;
-- `mirror` — альтернатива для зеркальной синхронизации без остановки по `migration_entity_map`,
+- `mirror`: альтернатива для зеркальной синхронизации без остановки по `migration_entity_map`,
   с upsert/adoption/stale.
 
-> ⚠️ **Этот файл — карта проекта для разработчиков и ИИ-агентов.** Если вы меняете структуру,
+> ⚠️ **Этот файл служит картой проекта для разработчиков и ИИ-агентов.** Если вы меняете структуру,
 > обновите карту в том же коммите.
 
 ---
@@ -36,16 +36,16 @@ data migration, который переносит данные в уже гот�
 
 | Компонент | Версия / решение |
 |---|---|
-| Java | 25 (toolchain `JavaLanguageVersion.of(25)` — задан в каждом модуле) |
+| Java | 25 (toolchain `JavaLanguageVersion.of(25)`, задан в каждом модуле) |
 | Spring Boot | 4.1.2 (в корне, `apply false`) |
 | `io.spring.dependency-management` | 1.1.7 (в корне, `apply false`) |
-| Spring Framework | 7.x — Web MVC, не WebFlux; стартер `spring-boot-starter-webmvc` (в SB4 он называется именно так, `spring-boot-starter-web` не используется) |
+| Spring Framework | 7.x: Web MVC, не WebFlux; стартер `spring-boot-starter-webmvc` (в SB4 он называется именно так, `spring-boot-starter-web` не используется) |
 | Hibernate ORM, Liquibase, Lombok | версии **из BOM Spring Boot**, в `build.gradle.kts` явно не заданы |
 | Сборка | Gradle 9.8.2 (`gradle/wrapper/gradle-wrapper.properties`), Kotlin DSL |
 | Миграции | Liquibase, XML changelog, стартер `spring-boot-starter-liquibase` |
 | Маппинг | MapStruct 1.6.3 (явная версия) + `lombok-mapstruct-binding:0.2.0` |
-| AOP (`module-migration`) | `org.aspectj:aspectjweaver` без версии — из BOM |
-| Драйверы | `com.oracle.database.jdbc:ojdbc17` (`runtimeOnly`); `org.postgresql:postgresql` (`implementation` в `module-migration` — нужен `CopyManager`) |
+| AOP (`module-migration`) | `org.aspectj:aspectjweaver` без версии, из BOM |
+| Драйверы | `com.oracle.database.jdbc:ojdbc17` (`runtimeOnly`); `org.postgresql:postgresql` (`implementation` в `module-migration`, нужен `CopyManager`) |
 
 ---
 
@@ -69,7 +69,7 @@ oracle-to-postgres/
 └── module-schema-migration/     # SCHEMA MIGRATION, порт 8084, префикс /api/v1/schema-migration
 ```
 
-**Корневого `src/` нет.** Точки входа живут внутри модулей. Не ищите `OracleToPostgresApplication` —
+**Корневого `src/` нет.** Точки входа живут внутри модулей. Не ищите `OracleToPostgresApplication`:
 он удалён при переходе на мультимодульную сборку (в git-индексе ещё числится как удалённый,
 физического файла нет). `HELP.md` существует в корне, это артефакт Spring Initializr (см. раздел 11).
 
@@ -77,10 +77,10 @@ oracle-to-postgres/
 
 | Модуль | Роль в миграции | Данные | Порт |
 |---|---|---|---|
-| `module-oracle` | **SOURCE** — старая система | есть: `users`, `orders` (4 строки), `insurance_program_users` (10 строк) | 8081 |
-| `module-postgres` | **TARGET** — новая система, схему создаёт Liquibase | `public`; `orders` пуста до миграции, `insurance_program_users` не переносится | 8082 |
-| `module-migration` | **DATA MIGRATION** — читает Oracle и пишет в уже готовую PostgreSQL-схему | своих данных нет; требует готовые таблицы и `migration_entity_map` | 8083 |
-| `module-schema-migration` | **SCHEMA MIGRATION** — читает Oracle и создаёт PostgreSQL-схему с нуля | `auto_migration` | 8084 |
+| `module-oracle` | **SOURCE**: старая система | есть: `users`, `orders` (4 строки), `insurance_program_users` (10 строк) | 8081 |
+| `module-postgres` | **TARGET**: новая система, схему создаёт Liquibase | `public`; `orders` пуста до миграции, `insurance_program_users` не переносится | 8082 |
+| `module-migration` | **DATA MIGRATION**: читает Oracle и пишет в уже готовую PostgreSQL-схему | своих данных нет; требует готовые таблицы и `migration_entity_map` | 8083 |
+| `module-schema-migration` | **SCHEMA MIGRATION**: читает Oracle и создаёт PostgreSQL-схему с нуля | `auto_migration` | 8084 |
 
 **Политика ownership:**
 
@@ -98,7 +98,7 @@ oracle-to-postgres/
 
 ## 3. Карта модуля (структура идентична в обоих CRUD-модулях)
 
-Ниже — карта для `module-oracle`. В `module-postgres` всё то же самое, только
+Ниже карта для `module-oracle`. В `module-postgres` всё то же самое, только
 `oracle` → `postgres` в пакетах и именах классов-исключений.
 
 ```
@@ -147,7 +147,7 @@ module-oracle/
 |---|---|---|
 | `XModuleApplication` | точка входа, component scan от пакета модуля | никогда (кроме новых `@Enable*`) |
 | `entity/UserEntity` | маппинг на таблицу `users`; поля `id, username, email, createdAt, updatedAt` | при изменении схемы (одновременно с миграцией!) |
-| `repository/UserRepository` | Spring Data JPA, `Long` — тип PK | при новых запросах |
+| `repository/UserRepository` | Spring Data JPA, `Long` как тип PK | при новых запросах |
 | `dto/UserRequestDto` | тело POST/PUT + валидация | при изменении контракта API |
 | `dto/UserResponseDto` | тело ответа | при изменении контракта API |
 | `mapper/UserMapper` | DTO ↔ Entity, **явные `@Mapping` для всех полей** | при добавлении поля в DTO/Entity |
@@ -309,7 +309,7 @@ SQL в приёмнике. Поэтому heap не зависит от числ
   не имеют записи в `migration_entity_map` и не затрагиваются.
 
 **Идемпотентность:** повторный `/run` обновляет управляемые строки и не создаёт дубликаты.
-В mirror-режиме исходные id Oracle в PostgreSQL не копируются — они хранятся только
+В mirror-режиме исходные id Oracle в PostgreSQL не копируются: они хранятся только
 в `migration_entity_map`. Все записи приёмника выполняются в одной транзакции: ошибка
 на любом шаге откатывает весь перенос. Параллельный `/run` отклоняется advisory-блокировкой (409).
 
@@ -342,7 +342,7 @@ InitialLoadTargetGateway / GenericInitialLoadTargetGateway
 коммитится отдельно, поэтому падение не откатывает уже загруженные данные, а повтор
 продолжается с `MAX(id)`.
 
-`MAX(id)` — это checkpoint **внутри одного initial-load**, а не требование постоянно
+`MAX(id)` это checkpoint **внутри одного initial-load**, а не требование постоянно
 держать target пустым. После успешной загрузки target полный, и приложение работает с ним.
 Пустым он должен быть только перед первым запуском загрузки (или его очищают явно
 через `truncate-target=true`). Если загрузка упала на середине, `MAX(id)` показывает,
@@ -358,18 +358,18 @@ sequence/identity. При расхождении job получает `FAILED`, 
 generic-загрузки (пусто = все, кроме users/orders и `excluded-tables`). Колонки
 сопоставляются по имени; `table-mapping` и `column-mapping` позволяют переименовать
 таблицу/колонку. Для одиночного numeric PK используется keyset и resume по `MAX(id)`,
-для остальных таблиц — потоковое чтение без resume. Таблицы с CLOB/BLOB читаются
+для остальных таблиц потоковое чтение без resume. Таблицы с CLOB/BLOB читаются
 чанком `lob-chunk-size` (по умолчанию 10), чтобы не держать большие LOB в памяти.
 COPY-чанки ретраятся при transient SQLState 08/40/53 с exponential backoff.
 
 **Защита от SQL-инъекций:** имя таблицы из path-параметра проходит через
 `qualifiedTableName()`, который сверяет его со списком из `DatabaseMetaData`, добавляет схему
-и экранирует имена. При промахе — `TableNotFoundException` (404) и `WARN` в лог.
+и экранирует имена. При промахе `TableNotFoundException` (404) и `WARN` в лог.
 Имена таблиц приёмника фиксированы в коде, схема приходит из конфигурации и экранируется.
 
 **Слои логирования:** `LoggingAspect` покрывает pointcut'ы `controller..*`, `source.service..*`
-и `service..*`. `INFO` — успешное завершение с длительностью, `DEBUG` — только типы аргументов
-и результатов (без значений, чтобы не писать в лог персональные данные), `WARN` — исключения.
+и `service..*`. `INFO` логирует успешное завершение с длительностью, `DEBUG` только типы аргументов
+и результатов (без значений, чтобы не писать в лог персональные данные), `WARN` логирует исключения.
 
 ### 3.3 Карта `module-schema-migration`
 
@@ -530,15 +530,15 @@ curl "http://localhost:8082/api/v1/postgres/get-orders?userId=3&page=0&size=20&s
 
 | Метод | Путь | Выход |
 |---|---|---|
-| GET | `/api/v1/migration/tables` | `String[]` — таблицы схемы источника (системные и Liquibase исключены) |
-| GET | `/api/v1/migration/tables/{tableName}/columns` | `String[]` — колонки таблицы из `DatabaseMetaData` |
-| GET | `/api/v1/migration/tables/{tableName}/rows` | `List<Map<String,Object>>` — `SELECT *` с лимитом из конфига |
+| GET | `/api/v1/migration/tables` | `String[]`: таблицы схемы источника (системные и Liquibase исключены) |
+| GET | `/api/v1/migration/tables/{tableName}/columns` | `String[]`: колонки таблицы из `DatabaseMetaData` |
+| GET | `/api/v1/migration/tables/{tableName}/rows` | `List<Map<String,Object>>`: `SELECT *` с лимитом из конфига |
 | POST | `/api/v1/migration/run` | синхронный `MigrationReport` |
-| POST | `/api/v1/migration/run/async` | `202 + MigrationJobResponse` — фоновый запуск |
-| GET | `/api/v1/migration/run/{jobId}` | `MigrationJobResponse` — статус, progress, отчёт |
+| POST | `/api/v1/migration/run/async` | `202 + MigrationJobResponse`: фоновый запуск |
+| GET | `/api/v1/migration/run/{jobId}` | `MigrationJobResponse`: статус, progress, отчёт |
 | POST | `/api/v1/migration/run/{jobId}/cancel` | отмена initial-load между чанками |
-| GET | `/api/v1/migration/status` | `MigrationStatus` — `COUNT(*)` и число управляемых строк |
-| GET | `/api/v1/migration/schema/diff` | `SchemaDiffReport` — таблицы, колонки, типы, PK/FK, индексы, CHECK |
+| GET | `/api/v1/migration/status` | `MigrationStatus`: `COUNT(*)` и число управляемых строк |
+| GET | `/api/v1/migration/schema/diff` | `SchemaDiffReport`: таблицы, колонки, типы, PK/FK, индексы, CHECK |
 
 ```bash
 # 1. список таблиц источника
@@ -603,9 +603,9 @@ curl -X POST "http://localhost:8083/api/v1/migration/run/{jobId}/cancel"
 
 В отчёте три уровня:
 
-- `ERROR` — validation не проходит;
-- `WARNING` — требует внимания, но не блокирует validation;
-- `INFO` — материал для ручного review, например различие текста CHECK-выражений.
+- `ERROR`: validation не проходит;
+- `WARNING`: требует внимания, но не блокирует validation;
+- `INFO`: материал для ручного review, например различие текста CHECK-выражений.
 
 `valid=true` означает отсутствие `ERROR`. Поведение можно ужесточить:
 
@@ -628,24 +628,24 @@ migration.schema.validation.compare-check-constraints: true
 `POST /run` требует, чтобы таблицы `users`, `orders` и `migration_entity_map` уже существовали
 в выбранной target-схеме; иначе вернётся `503`, а точная причина будет в логе `module-migration`.
 
-`/run` не только вставляет и обновляет строки, но и удаляет из PostgreSQL управляемые строки,
+`/run` вставляет и обновляет строки, а также удаляет из PostgreSQL управляемые строки,
 которые исчезли из Oracle. Нативные строки PostgreSQL без записи в `migration_entity_map`
 сохраняются.
 
-Коды ответов: `200` — успех; `404` — таблицы нет в метаданных источника;
-`409` — конфликт данных в приёмнике (уникальность, FK, check-constraint);
-`503` — источник, приёмник или служебная схема недоступны (сеть, креды, СУБД лежит,
+Коды ответов: `200` успех; `404` таблицы нет в метаданных источника;
+`409` конфликт данных в приёмнике (уникальность, FK, check-constraint);
+`503` источник, приёмник или служебная схема недоступны (сеть, креды, СУБД лежит,
 `module-postgres` ещё не создал таблицы).
 
 ### 5.3 Сервис schema migration (`module-schema-migration`, порт 8084)
 
-Создаёт PostgreSQL-схему из Oracle-схемы. По умолчанию target-схема — `auto_migration`.
+Создаёт PostgreSQL-схему из Oracle-схемы. По умолчанию target-схема называется `auto_migration`.
 
 | Метод | Путь | Выход |
 |---|---|---|
-| GET | `/api/v1/schema-migration/preview` | `SchemaMigrationPlan` — DDL, warnings, unsupported |
-| POST | `/api/v1/schema-migration/apply` | `SchemaMigrationReport` — сколько statements применено |
-| GET | `/api/v1/schema-migration/status` | `SchemaMigrationStatus` — target tables/columns |
+| GET | `/api/v1/schema-migration/preview` | `SchemaMigrationPlan`: DDL, warnings, unsupported |
+| POST | `/api/v1/schema-migration/apply` | `SchemaMigrationReport`: сколько statements применено |
+| GET | `/api/v1/schema-migration/status` | `SchemaMigrationStatus`: target tables/columns |
 
 ```bash
 # 1. Посмотреть DDL, ничего не применяя
@@ -725,10 +725,10 @@ database-changelog-master.xml
 | `updated_at` | `TIMESTAMP NOT NULL` | `TIMESTAMP NOT NULL` |
 | unique | `uk_users_username`, `uk_users_email` | те же имена |
 
-В DML: Oracle использует `LOCALTIMESTAMP`, PostgreSQL — `CURRENT_TIMESTAMP`.
+В DML: Oracle использует `LOCALTIMESTAMP`, PostgreSQL `CURRENT_TIMESTAMP`.
 Начальные данные: `oracle_admin` / `oracle_reader` и `postgres_admin` / `postgres_reader`.
 
-### 6.1.1 Таблица `insurance_program_users` — демонстрационный объект чтения
+### 6.1.1 Таблица `insurance_program_users`: демонстрационный объект чтения
 
 | Колонка | Oracle (SOURCE) | PostgreSQL (TARGET) | Примечание |
 |---|---|---|---|
@@ -738,7 +738,7 @@ database-changelog-master.xml
 | `extra_opts` | `NUMBER(1,0) DEFAULT 0 NOT NULL` | `BOOLEAN DEFAULT FALSE NOT NULL` | в Oracle нет табличного BOOLEAN |
 | `created` | `TIMESTAMP DEFAULT LOCALTIMESTAMP NOT NULL` | `TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL` | |
 
-Сид 10 строк — **только в Oracle** (`insert-insurance-program-users.xml`). В PostgreSQL таблица
+Сид 10 строк есть **только в Oracle** (`insert-insurance-program-users.xml`). В PostgreSQL таблица
 создаётся пустой. Эта таблица пока **не переносится** `module-migration`: она остаётся
 демонстрационным объектом чтения.
 
@@ -753,12 +753,12 @@ database-changelog-master.xml
 | `status` | `VARCHAR2(20) DEFAULT 'NEW' NOT NULL` | `VARCHAR(20) DEFAULT 'NEW' NOT NULL` | `ck_orders_status`: NEW/PAID/SHIPPED/CANCELLED |
 | `created_at` | `TIMESTAMP DEFAULT LOCALTIMESTAMP NOT NULL` | `TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL` | |
 
-Сид 4 заказов — **только в Oracle** (`insert-orders.xml`, привязаны к `oracle_admin` и `oracle_reader`).
+Сид 4 заказов есть **только в Oracle** (`insert-orders.xml`, привязаны к `oracle_admin` и `oracle_reader`).
 В PostgreSQL таблица создаётся пустой; строки появляются после `POST /api/v1/migration/run`.
 При переносе `user_id` не копируется напрямую: исходный id пользователя заменяется на целевой
 по карте `migration_entity_map`; заказы, удалённые из Oracle, удаляются и из PostgreSQL.
 
-### 6.1.3 Таблица `migration_entity_map` — служебная карта зеркала
+### 6.1.3 Таблица `migration_entity_map`: служебная карта зеркала
 
 Создаётся **только в PostgreSQL** модулем `module-postgres`:
 
@@ -771,7 +771,7 @@ database-changelog-master.xml
 | `last_seen_run` | `BIGINT` | XID запуска, в котором source id встретился; stale-строки имеют другое значение |
 | `updated_at` | `TIMESTAMP` | время последней синхронизации |
 
-PK — `(entity_type, source_id)`, уникальность — `(entity_type, target_id)`.
+PK: `(entity_type, source_id)`, уникальность: `(entity_type, target_id)`.
 Колонка `last_seen_run` добавляется отдельным changeSet'ом; для `auto_migration` её создаёт
 schema-мигратор (включая `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` для уже существующей таблицы).
 Таблица не является доменной таблицей CRUD-модулей, поэтому в Oracle её копии нет.
@@ -784,8 +784,8 @@ schema-мигратор (включая `ALTER TABLE ... ADD COLUMN IF NOT EXIST
 3. Создать файл миграции (kebab-case: `create-*`, `add-*`, `update-*`, `insert-*`).
 4. Подключить его **в конец** списка `<include>` в агрегаторе версии.
 5. `<changeSet author="FStavcev" id="уникальное-имя">` + `<sql>` + **обязательный `<rollback>`**.
-6. Повторить для второго модуля — SQL будет отличаться диалектом.
-   Исключение — служебные таблицы мигратора (`migration_entity_map`): они существуют только
+6. Повторить для второго модуля: SQL будет отличаться диалектом.
+   Исключение: служебные таблицы мигратора (`migration_entity_map`): они существуют только
    в PostgreSQL-приёмнике.
 
 Никогда не редактировать уже применённые changeSet'ы и не менять их `id`/`author`.
@@ -814,7 +814,7 @@ spring.liquibase.change-log: classpath:/db/changelog/database-changelog-master.x
 server.port: 8082
 ```
 
-`module-migration/src/main/resources/application.yaml` — JPA нет, два JDBC-подключения и HikariCP
+`module-migration/src/main/resources/application.yaml`: JPA нет, два JDBC-подключения и HikariCP
 
 ```yaml
 spring.datasource.url:      jdbc:oracle:thin:@//localhost:1521/FREEPDB1
@@ -866,7 +866,7 @@ server.port: 8083
 ```
 
 `migration.source.chunk-size` задаёт размер keyset-страницы mirror-режима и, соответственно,
-верхнюю границу памяти на чанк. `migration.initial-load.chunk-size` — размер COPY-чанка
+верхнюю границу памяти на чанк. `migration.initial-load.chunk-size`: размер COPY-чанка
 initial-load-режима (по умолчанию 50 000). `row-limit` относится только к preview-эндпоинту
 `/tables/{name}/rows`.
 
@@ -889,16 +889,16 @@ users/orders и excluded», что на системной схеме Oracle м�
 Если после cutover планируется `mirror`, включайте `populate-mapping=true` и делайте
 это в том же окне: set-based `source_id = target_id` для users/orders заметно дешевле,
 чем первый mirror-прогон, который будет обновлять все строки и строить mapping через adoption.
-Если mirror не нужен, оставляйте `false` — это экономит запись 100–200 млн строк mapping.
+Если mirror не нужен, оставляйте `false`: это экономит запись 100–200 млн строк mapping.
 
 Для `public` уже лежат безопасные примеры скриптов:
-`classpath:initial-load/public-pre-load.sql` — снимает unique/FK перед COPY;
-`classpath:initial-load/public-post-load.sql` — возвращает их после загрузки.
-Для `auto_migration` — `auto-migration-pre-load.sql` / `auto-migration-post-load.sql`.
+`classpath:initial-load/public-pre-load.sql`: снимает unique/FK перед COPY;
+`classpath:initial-load/public-post-load.sql`: возвращает их после загрузки.
+Для `auto_migration`: `auto-migration-pre-load.sql` / `auto-migration-post-load.sql`.
 Pre-script должен быть идемпотентным (`DROP CONSTRAINT IF EXISTS`): после падения
 он выполнится повторно.
 
-`module-schema-migration/src/main/resources/application.yaml` — schema migration, порт 8084
+`module-schema-migration/src/main/resources/application.yaml`: schema migration, порт 8084
 
 ```yaml
 spring.datasource.url:      jdbc:oracle:thin:@//localhost:1521/FREEPDB1
@@ -908,7 +908,7 @@ migration.schema.target.schema:  auto_migration
 server.port: 8084
 ```
 
-`migration.target.schema` можно менять прямо в `application.yaml` — env не обязателен.
+`migration.target.schema` можно менять прямо в `application.yaml`, env не обязателен.
 Для переключения между `public` и `auto_migration` измени значение и перезапусти приложение.
 Env `TARGET_POSTGRES_SCHEMA` (если задан) имеет приоритет над YAML.
 
@@ -958,7 +958,7 @@ docker compose up -d
 # → module-schema-migration/build/libs/module-schema-migration-0.0.1-SNAPSHOT.jar
 ```
 
-Запуск приложений — **Run/Debug конфигурации IntelliJ IDEA** (см. `KODA.md`, раздел «Сборка и запуск»).
+Запуск приложений: **Run/Debug конфигурации IntelliJ IDEA** (см. `KODA.md`, раздел «Сборка и запуск»).
 `JAVA_HOME` должен указывать на JDK 25: Gradle 9.8.2 не запустится на Java 8, а toolchain
 проекта требует 25. Проверьте `java -version` и Gradle JVM перед сборкой.
 
@@ -966,11 +966,11 @@ docker compose up -d
 `http://localhost:8082/actuator/health`, `http://localhost:8083/actuator/health`,
 `http://localhost:8084/actuator/health`.
 
-**Режим A — Liquibase-owned `public`:** поднимите `module-oracle` и `module-postgres`,
+**Режим A: Liquibase-owned `public`.** поднимите `module-oracle` и `module-postgres`,
 дождитесь `UP`, затем запустите `module-migration` и вызовите
 `POST http://localhost:8083/api/v1/migration/run`.
 
-**Режим B — schema-migration-owned `auto_migration`:** поднимите `module-oracle`,
+**Режим B: schema-migration-owned `auto_migration`.** поднимите `module-oracle`,
 запустите `module-schema-migration`, вызовите `POST http://localhost:8084/api/v1/schema-migration/apply`,
 затем запустите `module-migration` с `TARGET_POSTGRES_SCHEMA=auto_migration` и вызовите
 `POST http://localhost:8083/api/v1/migration/run`.
@@ -1014,7 +1014,7 @@ target, поэтому в окно cutover используется только
 Для production или продолжения с `resume=true` явно задайте
 `MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false`.
 
-`MAX(id)` — checkpoint текущей загрузки, а не требование всегда держать target пустым.
+`MAX(id)`: checkpoint текущей загрузки, а не требование всегда держать target пустым.
 После успешного cutover target остаётся полным и используется приложением.
 
 **PostgreSQL tuning для окна.** Для индекс/FK-фазы в post-load SQL уже выставлены
@@ -1027,12 +1027,12 @@ target, поэтому в окно cutover используется только
 
 **Parallel ranges.** Для keyset-таблиц `workers` делит `MIN(id)..MAX(id)` на непересекающиеся
 диапазоны. Каждый worker читает только свои колонки, пишет COPY-чанками и коммитит
-отдельные транзакции; resume диапазона — `MAX(id)` внутри диапазона. Для таблиц без
+отдельные транзакции; resume диапазона: `MAX(id)` внутри диапазона. Для таблиц без
 одиночного integer PK остаётся последовательное потоковое чтение.
 
 ### 8.2 Frontend (DEMO / LIVE)
 
-`module-frontend/` — отдельное npm-приложение, не входящее в Gradle build. Витрина
+`module-frontend/`: отдельное npm-приложение, не входящее в Gradle build. Витрина
 показывает архитектуру, режимы, код, типы и контракт API; DEMO работает без backend,
 LIVE подключается к модулям через Vite proxy.
 
@@ -1043,9 +1043,9 @@ npm run dev
 # http://localhost:5173
 ```
 
-- DEMO — детерминированная симуляция без запросов к 8081–8084.
-- LIVE — health, status, schema diff, tables и async job; при частичной недоступности
-  остаётся включённым, при полной — автоматически возвращается в DEMO.
+- DEMO: детерминированная симуляция без запросов к 8081–8084.
+- LIVE: health, status, schema diff, tables и async job; при частичной недоступности
+  остаётся включённым, при полной автоматически возвращается в DEMO.
 - Изменяющие операции в `#api` требуют armed-режима и подтверждения словом `MIGRATE`.
 - Команды запуска сценариев `public` и `auto_migration` собраны в секции `#start`.
 - В dev-режиме в `#api` есть кнопка `demo dataset`, которая через
@@ -1060,31 +1060,31 @@ npm run dev
 
 ## 9. Правила, которым обязан следовать любой контрактор
 
-Источник истины — `KODA.md` и `LIQUIBASE-ARCHITECTURE.md`. При конфликте приоритет у них.
+Источник истины: `KODA.md` и `LIQUIBASE-ARCHITECTURE.md`. При конфликте приоритет у них.
 
 **Код**
 - Отступ 2 пробела, продолжение 4, максимум 130 символов, скобки обязательны в `if/for/while`.
 - Lombok обязателен: `@Data`, `@Builder`, `@RequiredArgsConstructor`, `@FieldDefaults(level = PRIVATE)`.
-- Сервис — **класс без интерфейса** (одна реализация → интерфейс не создаётся).
-  Исключение — контракты `MetadataProvider` / `RowReader` в `module-migration`: там интерфейс нужен
+- Сервис: **класс без интерфейса** (одна реализация → интерфейс не создаётся).
+  Исключение: контракты `MetadataProvider` / `RowReader` в `module-migration`: там интерфейс нужен
   как точка расширения под другие СУБД, реализация не одна по замыслу.
 - `@Transactional` только на методах, не на классе.
 - MapStruct с **явным `@Mapping` для каждого поля**; DTO обязаны иметь `@NoArgsConstructor`.
-- Комментарии к полям — только Javadoc (`/** */`), `//` запрещён. Смысл — техническая суть поля.
-- Каждый метод контроллера — Javadoc с примером запроса для Postman (URL в `{@code ...}`).
-- Логирование — отдельным слоем (`LoggingAspect`), не в контроллерах и не в бизнес-логике.
+- Комментарии к полям: только Javadoc (`/** */`), `//` запрещён. Смысл: техническая суть поля.
+- Каждый метод контроллера: Javadoc с примером запроса для Postman (URL в `{@code ...}`).
+- Логирование: отдельным слоем (`LoggingAspect`), не в контроллерах и не в бизнес-логике.
 
 **Миграции**
 - XSD всегда `dbchangelog-3.1.xsd`, отступ 2 пробела.
 - DDL и DML физически разделены; DDL подключается раньше DML.
-- Между уровнями — абсолютный путь `/db/changelog/...`, внутри версии — `relativeToChangelogFile="true"`.
+- Между уровнями: абсолютный путь `/db/changelog/...`, внутри версии: `relativeToChangelogFile="true"`.
 - У каждого `changeSet` есть `<rollback>`, `author="FStavcev"`.
 - `CREATE TABLE IF NOT EXISTS`; запятые в начале строк; явные имена констрейнтов.
 
 **Границы модулей**
 - Oracle-специфика только в `module-oracle` и `module-migration/source/oracle`,
-  Postgres-специфика — только в `module-postgres`.
-- Общего `common`-модуля нет и не планируется: модули намеренно независимы, дублирование слоёв —
+  Postgres-специфика: только в `module-postgres`.
+- Общего `common`-модуля нет и не планируется: модули намеренно независимы, дублирование слоёв
   осознанное решение, а не недоработка. Не «оптимизировать» это объединением.
 - `module-migration` пишет в PostgreSQL только через target-gateways
   (`PostgresTargetGateway`, `PostgresChunkGateway`, `InitialLoadTargetGateway`,
@@ -1107,7 +1107,7 @@ npm run dev
 | Добавить тип ошибки | новый класс в `common/exception/` → ветка в `XGlobalExceptionHandler` |
 | Поменять подключение к БД | `application.yaml` соответствующего модуля (или env-переменные) |
 | Изменить структуру таблицы | **только** новый changeSet в `db/changelog/ddl/YYYYMM/`; entity подтягивается под схему, не наоборот |
-| Сравнить поведение СУБД | одинаковые файлы в `module-oracle` и `module-postgres`, различия — в SQL и `application.yaml` |
+| Сравнить поведение СУБД | одинаковые файлы в `module-oracle` и `module-postgres`, различия в SQL и `application.yaml` |
 | Добавить источник миграции | новая реализация `MetadataProvider` + `RowReader` в `module-migration/source/<db>/`; контроллер не трогается |
 | Добавить generic-таблицу в initial-load | target-таблица уже создана; добавить source-имя в `migration.initial-load.include-tables` |
 | Переименовать таблицу/колонку при загрузке | `migration.initial-load.table-mapping` / `column-mapping` |
@@ -1124,25 +1124,25 @@ npm run dev
    `baileyseyes.oracletopostgres.postgres.*` содержат классы с одинаковыми именами
    (`UserService`, `OrderService`, `UserEntity`, `OrderEntity`, `UserController`…).
    При правке всегда проверяйте полный путь файла.
-2. **`UserMapperImpl` / `OrderMapperImpl` генерируются** в `build/generated/sources/annotationProcessor/...` —
+2. **`UserMapperImpl` / `OrderMapperImpl` генерируются** в `build/generated/sources/annotationProcessor/...`:
    в исходниках их нет, руками не создавать.
-3. **`ddl-auto=validate`** — если Hibernate ругается на тип колонки, исправляется миграция (новым
+3. **`ddl-auto=validate`**: если Hibernate ругается на тип колонки, исправляется миграция (новым
    changeSet), а не `ddl-auto`.
 4. **Oracle `NUMBER(19,0)`** выбран под `Long`/`BIGINT`; связка проверена на живом Oracle 23 Free
    (контейнер `gvenzl/oracle-free:23-slim`).
 5. **Тестов нет.** Каталоги `src/test` удалены намеренно; при добавлении тестов создать
    `src/test/java/<тот же пакет>` и добавить тестовые зависимости в `build.gradle.kts` модуля.
-6. **`HELP.md`** — артефакт генератора Spring Initializr, к архитектуре отношения не имеет.
-7. **`module-migration` не использует JPA** — нет entity и нет Liquibase. В mirror-режиме
+6. **`HELP.md`**: артефакт генератора Spring Initializr, к архитектуре отношения не имеет.
+7. **`module-migration` не использует JPA**: нет entity и нет Liquibase. В mirror-режиме
    `@Transactional` стоит только на методе оркестрации и явно указывает `targetTransactionManager`;
    в initial-load каждый COPY-чанк идёт через `TransactionTemplate` и коммитится отдельно.
    Схемы создают `module-oracle` и `module-postgres` каждый в своей БД.
-8. **`spring-boot-starter-aop` в Spring Boot 4 отсутствует** — AOP подключён напрямую через
+8. **`spring-boot-starter-aop` в Spring Boot 4 отсутствует**: AOP подключён напрямую через
    `org.aspectj:aspectjweaver` (версия из BOM); `AopAutoConfiguration` активируется сам.
-9. **Ограничение выборки в Oracle** — `WHERE ROWNUM <= ?`, а не `FETCH FIRST` (последний требует
+9. **Ограничение выборки в Oracle**: `WHERE ROWNUM <= ?`, а не `FETCH FIRST` (последний требует
    Oracle 12c+, `ROWNUM` работает везде).
 10. **Два `DataSource` в `module-migration`.** Источник помечен `@Primary` и называется
-    `sourceDataSource`; приёмник — `targetDataSource` с отдельным `targetJdbcTemplate` и
+    `sourceDataSource`; приёмник `targetDataSource` с отдельным `targetJdbcTemplate` и
     `targetTransactionManager`. При добавлении бинов явно указывайте qualifier, иначе Spring
     выберет источник.
 11. **Зеркальная миграция.** Соответствие `source_id → target_id` хранится в
@@ -1154,9 +1154,9 @@ npm run dev
 11.1. **Память не зависит от объёма.** Исходные таблицы читаются keyset-страницами
     (`migration.source.chunk-size`), страница пишется в `TEMP` staging и применяется
     set-based SQL. Полных карт source→target и списков source id в Java нет.
-11.2. **Два режима.** По умолчанию `MIGRATION_MODE=initial-load` — миграция с остановкой:
+11.2. **Два режима.** По умолчанию `MIGRATION_MODE=initial-load`: миграция с остановкой:
     COPY с сохранением source id, `truncate-target`/`resume` и отдельным коммитом на чанк.
-    Альтернатива `MIGRATION_MODE=mirror` — зеркальная синхронизация без остановки.
+    Альтернатива `MIGRATION_MODE=mirror`: зеркальная синхронизация без остановки.
     `SourceRowMapper` вынесен из пакета `service..*`, иначе `LoggingAspect` писал бы
     строку лога на каждую запись.
 11.3. **Async job.** `POST /run/async` возвращает `jobId`; `GET /run/{jobId}` отдаёт
@@ -1169,9 +1169,9 @@ npm run dev
 11.5. **Pre/post SQL.** Индексы и FK снимаются и возвращаются внешними скриптами
     (`pre-load-sql`/`post-load-sql`), а не автоматическим DDL приложения. Готовые
     примеры лежат в `module-migration/src/main/resources/initial-load/`.
-11.6. **Generic-таблицы.** users/orders загружаются специализированным путём, остальные —
-    generic-сервисом. Колонки сопоставляются по имени, `table-mapping`/`column-mapping`
-    позволяют переименования. Ключ keyset — одиночный integer PK (NUMBER с scale=0
+11.6. **Generic-таблицы.** users/orders загружаются специализированным путём, остальные
+    через generic-сервис. Колонки сопоставляются по имени, `table-mapping`/`column-mapping`
+    позволяют переименования. Ключ keyset: одиночный integer PK (NUMBER с scale=0
     включая); остальные таблицы читаются потоком без resume. LOB-таблицы используют
     `lob-chunk-size`. Validation для BLOB проверяет count/null, но не побайтовый checksum;
     для критичных LOB нужна отдельная сверка.
@@ -1189,19 +1189,19 @@ npm run dev
     в обычные Java-типы, поэтому `/rows` отдаёт ISO-даты, а не внутренние объекты драйвера.
     Для миграции `RowValues` дополнительно поддерживает Oracle-специфичные значения.
 14. **Ошибки записи.** Нарушение уникальности, FK или check-constraint при INSERT/UPDATE
-    возвращается как `409`; недоступность БД или отсутствие таблиц — как `503`.
+    возвращается как `409`; недоступность БД или отсутствие таблиц отдаётся как `503`.
     Set-based шаги проверяют полноту карты после каждого чанка: если source-строку нельзя
     однозначно сопоставить с target-строкой, запуск падает с понятной ошибкой, а не теряет данные.
-15. **Schema diff — диагностический, не миграционный.** `GET /schema/diff` проверяет таблицы,
+15. **Schema diff диагностический, не миграционный.** `GET /schema/diff` проверяет таблицы,
     колонки, совместимость типов, nullable, defaults, identity, PK, FK, unique/индексы и CHECK.
     Ошибки блокируют validation; warnings и info выводятся отдельно. Validator не генерирует DDL
     и не переносит PL/SQL, sequences, views.
-16. **Schema migration — отдельный модуль.** `module-schema-migration` создаёт/дополняет схему
+16. **Schema migration: отдельный модуль.** `module-schema-migration` создаёт/дополняет схему
     `auto_migration`; `module-postgres` Liquibase продолжает владеть `public`. На одну схему
     нельзя запускать оба механизма.
 17. **Schema drift.** Schema-модуль добавляет отсутствующие таблицы и nullable-колонки, создаёт
     индексы/FK для новых таблиц. Типы существующих колонок, PK/unique/FK существующих таблиц
-    автоматически не меняются — это осознанно, чтобы не делать destructive DDL.
+    автоматически не меняются: это осознанно, чтобы не делать destructive DDL.
 18. **Unsupported Oracle-объекты.** Views, triggers, PL/SQL, synonyms, grants, partitioning,
     tablespaces не переносятся автоматически и попадают в `unsupportedObjects`/warnings.
 19. **SYSTEM как source.** В демо Oracle-приложением используется `SYSTEM`, поэтому в
@@ -1213,18 +1213,18 @@ npm run dev
 ## 12. Быстрый чек-лист для ИИ-агента
 
 - [ ] Прочитал `KODA.md` и `LIQUIBASE-ARCHITECTURE.md`.
-- [ ] Понял, в каком модуле работаю — правки не смешиваются между модулями.
+- [ ] Понял, в каком модуле работаю: правки не смешиваются между модулями.
 - [ ] Помню направление миграции: **Oracle (SOURCE) → PostgreSQL (TARGET)**.
-- [ ] Если меняю схему — сделал новый changeSet в `ddl/YYYYMM/` и продублировал во втором CRUD-модуле.
-- [ ] Если меняю CRUD-API — синхронно обновил второй CRUD-модуль (структура должна остаться идентичной),
+- [ ] Если меняю схему: сделал новый changeSet в `ddl/YYYYMM/` и продублировал во втором CRUD-модуле.
+- [ ] Если меняю CRUD-API: синхронно обновил второй CRUD-модуль (структура должна остаться идентичной),
       включая `User` и `Order`.
-- [ ] Если добавляю СУБД-источник в миграцию — только новая реализация контрактов, контроллер не трогаю.
-- [ ] Если добавляю generic-таблицу initial-load — создал target-таблицу и добавил
+- [ ] Если добавляю СУБД-источник в миграцию: только новая реализация контрактов, контроллер не трогаю.
+- [ ] Если добавляю generic-таблицу initial-load: создал target-таблицу и добавил
       source-имя в `migration.initial-load.include-tables`.
-- [ ] Если меняю mirror users/orders — обновил `MigrationOrchestrationService`, `MigrationStatus`
+- [ ] Если меняю mirror users/orders: обновил `MigrationOrchestrationService`, `MigrationStatus`
       и `PostgresTargetGateway`.
 - [ ] `ddl-auto` остался `validate`.
-- [ ] Имя таблицы источника в SQL проходит через `qualifiedTableName()` — прямой подстановки нет.
+- [ ] Имя таблицы источника в SQL проходит через `qualifiedTableName()`: прямой подстановки нет.
 - [ ] Записи в PostgreSQL идут только через `targetJdbcTemplate` и `targetTransactionManager`.
 - [ ] Запустил `./gradlew clean build` и сборка зелёная.
 - [ ] Не делал `git commit` без явного запроса пользователя.

@@ -40,9 +40,9 @@ Dev-сервер: `http://localhost:5173`.
 
 Переключатель `demo / live` находится в navbar и в мобильном меню.
 
-- **DEMO** — режим по умолчанию. Работает без бэкенда: counters, architecture,
+- **DEMO**: режим по умолчанию. Работает без бэкенда: counters, architecture,
   stepper и simulation engine детерминированы.
-- **LIVE** — читает реальные health, migration status, schema diff,
+- **LIVE**: читает реальные health, migration status, schema diff,
   schema-migration status и source tables. LIVE остаётся включённым при
   частичной недоступности сервисов.
 - Если все четыре health-проверки вернули `down`, интерфейс автоматически
@@ -96,7 +96,7 @@ alias по умолчанию. `vite preview` локально использу�
 | GET | `/api/migration/tables` | `string[]` |
 | GET | `/api/schema/status` | `SchemaMigrationStatus` |
 
-Health опрашивается каждые 15 секунд, read-only данные — каждые 20 секунд.
+Health опрашивается каждые 15 секунд, read-only данные каждые 20 секунд.
 Все таймеры и `AbortController` очищаются при переключении в DEMO и при
 размонтировании провайдера.
 
@@ -119,9 +119,9 @@ Async job опрашивается каждые 2 секунды. Панель �
 `tablesTotal`, `tablesCompleted`, `rowsPerSecond`, `etaSeconds`, `report` и
 `error`. Отмена доступна только для `RUNNING` job и не требует `armed`.
 
-Конфликты и отказы показываются человекочитаемо: `409` — уже выполняется
-другой запуск, `422` — validation не пройдена, `503` — недоступен источник,
-приёмник или БД, `502/504` — сбой proxy.
+Конфликты и отказы показываются человекочитаемо: `409` уже выполняется
+другой запуск, `422` validation не пройдена, `503` недоступен источник,
+приёмник или БД, `502/504` сбой proxy.
 
 ## Большой демо-датасет (dev only)
 

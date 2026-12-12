@@ -9,7 +9,7 @@
 </p>
 
 Demo project: **two independent Spring Boot applications** with an identical layer structure and
-identical business logic (CRUD over `User` and `Order`), but different DBMS — **Oracle** and **PostgreSQL**.
+identical business logic (CRUD over `User` and `Order`), but different DBMS: **Oracle** and **PostgreSQL**.
 The fourth module is schema migration, which builds a PostgreSQL schema from Oracle. The third is
 data migration, which moves data into an already prepared schema.
 
@@ -22,9 +22,9 @@ the schema and the data. There are two target modes:
 
 The data migration mode is selected by the `MIGRATION_MODE` env:
 
-- `initial-load` (**default**) — migration with a stopped environment: `COPY`, preservation of
+- `initial-load` (**default**): migration with a stopped environment: `COPY`, preservation of
   source ids, chunked commits, no upsert and no stale logic;
-- `mirror` — an alternative for mirror synchronization without downtime, driven by `migration_entity_map`,
+- `mirror`: an alternative for mirror synchronization without downtime, driven by `migration_entity_map`,
   with upsert/adoption/stale.
 
 > ⚠️ **This file is a project map for developers and AI agents.** If you change the structure,
@@ -36,16 +36,16 @@ The data migration mode is selected by the `MIGRATION_MODE` env:
 
 | Component | Version / decision |
 |---|---|
-| Java | 25 (toolchain `JavaLanguageVersion.of(25)` — set in every module) |
+| Java | 25 (toolchain `JavaLanguageVersion.of(25)`, set in every module) |
 | Spring Boot | 4.1.2 (at the root, `apply false`) |
 | `io.spring.dependency-management` | 1.1.7 (at the root, `apply false`) |
-| Spring Framework | 7.x — Web MVC, not WebFlux; the starter is `spring-boot-starter-webmvc` (that is its name in SB4, `spring-boot-starter-web` is not used) |
+| Spring Framework | 7.x: Web MVC, not WebFlux; the starter is `spring-boot-starter-webmvc` (that is its name in SB4, `spring-boot-starter-web` is not used) |
 | Hibernate ORM, Liquibase, Lombok | versions **from the Spring Boot BOM**, not declared explicitly in `build.gradle.kts` |
 | Build | Gradle 9.8.2 (`gradle/wrapper/gradle-wrapper.properties`), Kotlin DSL |
 | Migrations | Liquibase, XML changelog, starter `spring-boot-starter-liquibase` |
 | Mapping | MapStruct 1.6.3 (explicit version) + `lombok-mapstruct-binding:0.2.0` |
-| AOP (`module-migration`) | `org.aspectj:aspectjweaver` without a version — from the BOM |
-| Drivers | `com.oracle.database.jdbc:ojdbc17` (`runtimeOnly`); `org.postgresql:postgresql` (`implementation` in `module-migration` — `CopyManager` is required) |
+| AOP (`module-migration`) | `org.aspectj:aspectjweaver` without a version, from the BOM |
+| Drivers | `com.oracle.database.jdbc:ojdbc17` (`runtimeOnly`); `org.postgresql:postgresql` (`implementation` in `module-migration`, `CopyManager` is required) |
 
 ---
 
@@ -70,7 +70,7 @@ oracle-to-postgres/
 ```
 
 **There is no root `src/`.** Entry points live inside the modules. Don't look for
-`OracleToPostgresApplication` — it was removed when the project moved to a multi-module build
+`OracleToPostgresApplication`: it was removed when the project moved to a multi-module build
 (it is still listed as deleted in the git index, but there is no physical file). `HELP.md` exists at
 the root; it is a Spring Initializr artifact (see section 11).
 
@@ -78,10 +78,10 @@ the root; it is a Spring Initializr artifact (see section 11).
 
 | Module | Role in the migration | Data | Port |
 |---|---|---|---|
-| `module-oracle` | **SOURCE** — the old system | yes: `users`, `orders` (4 rows), `insurance_program_users` (10 rows) | 8081 |
-| `module-postgres` | **TARGET** — the new system, the schema is created by Liquibase | `public`; `orders` is empty before migration, `insurance_program_users` is not migrated | 8082 |
-| `module-migration` | **DATA MIGRATION** — reads Oracle and writes into the already prepared PostgreSQL schema | no data of its own; requires ready tables and `migration_entity_map` | 8083 |
-| `module-schema-migration` | **SCHEMA MIGRATION** — reads Oracle and creates a PostgreSQL schema from scratch | `auto_migration` | 8084 |
+| `module-oracle` | **SOURCE**: the old system | yes: `users`, `orders` (4 rows), `insurance_program_users` (10 rows) | 8081 |
+| `module-postgres` | **TARGET**: the new system, the schema is created by Liquibase | `public`; `orders` is empty before migration, `insurance_program_users` is not migrated | 8082 |
+| `module-migration` | **DATA MIGRATION**: reads Oracle and writes into the already prepared PostgreSQL schema | no data of its own; requires ready tables and `migration_entity_map` | 8083 |
+| `module-schema-migration` | **SCHEMA MIGRATION**: reads Oracle and creates a PostgreSQL schema from scratch | `auto_migration` | 8084 |
 
 **Ownership policy:**
 
@@ -148,7 +148,7 @@ module-oracle/
 |---|---|---|
 | `XModuleApplication` | entry point, component scan from the module package | never (except new `@Enable*`) |
 | `entity/UserEntity` | mapping to the `users` table; fields `id, username, email, createdAt, updatedAt` | when the schema changes (together with the migration!) |
-| `repository/UserRepository` | Spring Data JPA, `Long` — PK type | for new queries |
+| `repository/UserRepository` | Spring Data JPA, `Long` as PK type | for new queries |
 | `dto/UserRequestDto` | POST/PUT body + validation | when the API contract changes |
 | `dto/UserResponseDto` | response body | when the API contract changes |
 | `mapper/UserMapper` | DTO ↔ Entity, **explicit `@Mapping` for every field** | when a field is added to a DTO/Entity |
@@ -310,7 +310,7 @@ in the `migration_entity_map` table (created by Liquibase of the `module-postgre
   have no entry in `migration_entity_map` and are left untouched.
 
 **Idempotency:** a repeated `/run` updates the managed rows and does not create duplicates.
-In mirror mode the source Oracle ids are not copied into PostgreSQL — they are stored only
+In mirror mode the source Oracle ids are not copied into PostgreSQL: they are stored only
 in `migration_entity_map`. All target writes happen in a single transaction: an error
 at any step rolls back the entire transfer. A parallel `/run` is rejected by the advisory lock (409).
 
@@ -365,12 +365,12 @@ COPY chunks are retried on transient SQLState 08/40/53 with exponential backoff.
 
 **SQL injection protection:** a table name coming from a path parameter goes through
 `qualifiedTableName()`, which matches it against the list from `DatabaseMetaData`, adds the schema
-and escapes the identifiers. On a miss — `TableNotFoundException` (404) and a `WARN` in the log.
+and escapes the identifiers. On a miss `TableNotFoundException` (404) and a `WARN` in the log.
 Target table names are hard-coded, the schema comes from the configuration and is escaped.
 
 **Logging layers:** `LoggingAspect` covers the `controller..*`, `source.service..*`
-and `service..*` pointcuts. `INFO` — successful completion with a duration, `DEBUG` — only argument
-and result types (no values, so that personal data never reaches the log), `WARN` — exceptions.
+and `service..*` pointcuts. `INFO` logs successful completion with a duration, `DEBUG` only argument
+and result types (no values, so that personal data never reaches the log), `WARN` logs exceptions.
 
 ### 3.3 Map of `module-schema-migration`
 
@@ -531,15 +531,15 @@ Reads the Oracle source and writes into the PostgreSQL target. Prefix `/api/v1/m
 
 | Method | Path | Output |
 |---|---|---|
-| GET | `/api/v1/migration/tables` | `String[]` — tables of the source schema (system and Liquibase tables excluded) |
-| GET | `/api/v1/migration/tables/{tableName}/columns` | `String[]` — table columns from `DatabaseMetaData` |
-| GET | `/api/v1/migration/tables/{tableName}/rows` | `List<Map<String,Object>>` — `SELECT *` with a limit from the config |
+| GET | `/api/v1/migration/tables` | `String[]`: tables of the source schema (system and Liquibase tables excluded) |
+| GET | `/api/v1/migration/tables/{tableName}/columns` | `String[]`: table columns from `DatabaseMetaData` |
+| GET | `/api/v1/migration/tables/{tableName}/rows` | `List<Map<String,Object>>`: `SELECT *` with a limit from the config |
 | POST | `/api/v1/migration/run` | synchronous `MigrationReport` |
-| POST | `/api/v1/migration/run/async` | `202 + MigrationJobResponse` — background run |
-| GET | `/api/v1/migration/run/{jobId}` | `MigrationJobResponse` — status, progress, report |
+| POST | `/api/v1/migration/run/async` | `202 + MigrationJobResponse`: background run |
+| GET | `/api/v1/migration/run/{jobId}` | `MigrationJobResponse`: status, progress, report |
 | POST | `/api/v1/migration/run/{jobId}/cancel` | cancels initial-load between chunks |
-| GET | `/api/v1/migration/status` | `MigrationStatus` — `COUNT(*)` and the number of managed rows |
-| GET | `/api/v1/migration/schema/diff` | `SchemaDiffReport` — tables, columns, types, PK/FK, indexes, CHECK |
+| GET | `/api/v1/migration/status` | `MigrationStatus`: `COUNT(*)` and the number of managed rows |
+| GET | `/api/v1/migration/schema/diff` | `SchemaDiffReport`: tables, columns, types, PK/FK, indexes, CHECK |
 
 ```bash
 # 1. список таблиц источника
@@ -604,9 +604,9 @@ Extra objects in the target are not treated as an error.
 
 The report has three levels:
 
-- `ERROR` — validation does not pass;
-- `WARNING` — needs attention, but does not block validation;
-- `INFO` — material for manual review, for example a difference in the CHECK expression text.
+- `ERROR`: validation does not pass;
+- `WARNING`: needs attention, but does not block validation;
+- `INFO`: material for manual review, for example a difference in the CHECK expression text.
 
 `valid=true` means there are no `ERROR`s. The behaviour can be tightened:
 
@@ -629,13 +629,13 @@ The startup order depends on ownership:
 `POST /run` requires that the `users`, `orders` and `migration_entity_map` tables already exist
 in the selected target schema; otherwise `503` is returned, and the exact reason will be in the `module-migration` log.
 
-`/run` not only inserts and updates rows, but also deletes from PostgreSQL the managed rows
+`/run` inserts and updates rows, and also deletes from PostgreSQL the managed rows
 that have disappeared from Oracle. Native PostgreSQL rows without an entry in `migration_entity_map`
 are preserved.
 
-Response codes: `200` — success; `404` — the table is not in the source metadata;
-`409` — data conflict in the target (uniqueness, FK, check constraint);
-`503` — the source, the target or the auxiliary schema is unavailable (network, credentials, the DBMS is down,
+Response codes: `200` success; `404` the table is not in the source metadata;
+`409` data conflict in the target (uniqueness, FK, check constraint);
+`503` the source, the target or the auxiliary schema is unavailable (network, credentials, the DBMS is down,
 `module-postgres` has not created the tables yet).
 
 ### 5.3 Schema migration service (`module-schema-migration`, port 8084)
@@ -644,9 +644,9 @@ Creates a PostgreSQL schema from the Oracle schema. The target schema is `auto_m
 
 | Method | Path | Output |
 |---|---|---|
-| GET | `/api/v1/schema-migration/preview` | `SchemaMigrationPlan` — DDL, warnings, unsupported |
-| POST | `/api/v1/schema-migration/apply` | `SchemaMigrationReport` — how many statements were applied |
-| GET | `/api/v1/schema-migration/status` | `SchemaMigrationStatus` — target tables/columns |
+| GET | `/api/v1/schema-migration/preview` | `SchemaMigrationPlan`: DDL, warnings, unsupported |
+| POST | `/api/v1/schema-migration/apply` | `SchemaMigrationReport`: how many statements were applied |
+| GET | `/api/v1/schema-migration/status` | `SchemaMigrationStatus`: target tables/columns |
 
 ```bash
 # 1. Посмотреть DDL, ничего не применяя
@@ -729,7 +729,7 @@ database-changelog-master.xml
 In the DML: Oracle uses `LOCALTIMESTAMP`, PostgreSQL uses `CURRENT_TIMESTAMP`.
 Initial data: `oracle_admin` / `oracle_reader` and `postgres_admin` / `postgres_reader`.
 
-### 6.1.1 The `insurance_program_users` table — a demo read object
+### 6.1.1 The `insurance_program_users` table: a demo read object
 
 | Column | Oracle (SOURCE) | PostgreSQL (TARGET) | Note |
 |---|---|---|---|
@@ -759,7 +759,7 @@ In PostgreSQL the table is created empty; the rows appear after `POST /api/v1/mi
 During the migration `user_id` is not copied directly: the source user id is replaced with the target
 one using the `migration_entity_map` map; orders deleted from Oracle are also deleted from PostgreSQL.
 
-### 6.1.3 The `migration_entity_map` table — the auxiliary map of the mirror
+### 6.1.3 The `migration_entity_map` table: the auxiliary map of the mirror
 
 Created **only in PostgreSQL** by the `module-postgres` module:
 
@@ -772,7 +772,7 @@ Created **only in PostgreSQL** by the `module-postgres` module:
 | `last_seen_run` | `BIGINT` | XID of the run in which the source id was seen; stale rows have a different value |
 | `updated_at` | `TIMESTAMP` | time of the last synchronization |
 
-PK — `(entity_type, source_id)`, uniqueness — `(entity_type, target_id)`.
+PK: `(entity_type, source_id)`, uniqueness: `(entity_type, target_id)`.
 The `last_seen_run` column is added by a separate changeSet; for `auto_migration` it is created by
 the schema migrator (including `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` for a table that already exists).
 The table is not a domain table of the CRUD modules, so there is no copy of it in Oracle.
@@ -785,7 +785,7 @@ The table is not a domain table of the CRUD modules, so there is no copy of it i
 3. Create the migration file (kebab-case: `create-*`, `add-*`, `update-*`, `insert-*`).
 4. Include it **at the end** of the `<include>` list in the version aggregator.
 5. `<changeSet author="FStavcev" id="unique-name">` + `<sql>` + **mandatory `<rollback>`**.
-6. Repeat for the second module — the SQL will differ by dialect.
+6. Repeat for the second module: the SQL will differ by dialect.
    The exception is the migrator's auxiliary tables (`migration_entity_map`): they exist only
    in the PostgreSQL target.
 
@@ -815,7 +815,7 @@ spring.liquibase.change-log: classpath:/db/changelog/database-changelog-master.x
 server.port: 8082
 ```
 
-`module-migration/src/main/resources/application.yaml` — no JPA, two JDBC connections and HikariCP
+`module-migration/src/main/resources/application.yaml`: no JPA, two JDBC connections and HikariCP
 
 ```yaml
 spring.datasource.url:      jdbc:oracle:thin:@//localhost:1521/FREEPDB1
@@ -890,16 +890,16 @@ inside their own range as a checkpoint; a separate range table is not needed.
 If `mirror` is planned after the cutover, enable `populate-mapping=true` and do
 it in the same window: the set-based `source_id = target_id` for users/orders is noticeably cheaper
 than the first mirror run, which updates every row and builds the mapping through adoption.
-If mirror is not needed, leave it `false` — that saves writing the mapping for 100–200 million rows.
+If mirror is not needed, leave it `false`: that saves writing the mapping for 100–200 million rows.
 
 For `public` there are already safe example scripts:
-`classpath:initial-load/public-pre-load.sql` — drops unique/FK before COPY;
-`classpath:initial-load/public-post-load.sql` — restores them after loading.
-For `auto_migration` — `auto-migration-pre-load.sql` / `auto-migration-post-load.sql`.
+`classpath:initial-load/public-pre-load.sql`: drops unique/FK before COPY;
+`classpath:initial-load/public-post-load.sql`: restores them after loading.
+For `auto_migration`: `auto-migration-pre-load.sql` / `auto-migration-post-load.sql`.
 The pre-script must be idempotent (`DROP CONSTRAINT IF EXISTS`): after a crash
 it will be executed again.
 
-`module-schema-migration/src/main/resources/application.yaml` — schema migration, port 8084
+`module-schema-migration/src/main/resources/application.yaml`: schema migration, port 8084
 
 ```yaml
 spring.datasource.url:      jdbc:oracle:thin:@//localhost:1521/FREEPDB1
@@ -909,7 +909,7 @@ migration.schema.target.schema:  auto_migration
 server.port: 8084
 ```
 
-`migration.target.schema` can be changed directly in `application.yaml` — no env is required.
+`migration.target.schema` can be changed directly in `application.yaml`, no env is required.
 To switch between `public` and `auto_migration`, change the value and restart the application.
 The `TARGET_POSTGRES_SCHEMA` env (if set) takes priority over YAML.
 
@@ -967,11 +967,11 @@ Liveness check: `GET http://localhost:8081/actuator/health`,
 `http://localhost:8082/actuator/health`, `http://localhost:8083/actuator/health`,
 `http://localhost:8084/actuator/health`.
 
-**Mode A — Liquibase-owned `public`:** start `module-oracle` and `module-postgres`,
+**Mode A: Liquibase-owned `public`.** start `module-oracle` and `module-postgres`,
 wait for `UP`, then start `module-migration` and call
 `POST http://localhost:8083/api/v1/migration/run`.
 
-**Mode B — schema-migration-owned `auto_migration`:** start `module-oracle`,
+**Mode B: schema-migration-owned `auto_migration`.** start `module-oracle`,
 start `module-schema-migration`, call `POST http://localhost:8084/api/v1/schema-migration/apply`,
 then start `module-migration` with `TARGET_POSTGRES_SCHEMA=auto_migration` and call
 `POST http://localhost:8083/api/v1/migration/run`.
@@ -1044,8 +1044,8 @@ npm run dev
 # http://localhost:5173
 ```
 
-- DEMO — a deterministic simulation without requests to 8081–8084.
-- LIVE — health, status, schema diff, tables and async jobs; with partial unavailability it
+- DEMO: a deterministic simulation without requests to 8081–8084.
+- LIVE: health, status, schema diff, tables and async jobs; with partial unavailability it
   stays enabled, with full unavailability it automatically returns to DEMO.
 - Mutating operations in `#api` require armed mode and confirmation with the word `MIGRATE`.
 - The commands that launch the `public` and `auto_migration` scenarios are collected in section `#start`.
@@ -1077,13 +1077,13 @@ The source of truth is `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`. In case of con
 **Migrations**
 - XSD is always `dbchangelog-3.1.xsd`, indentation 2 spaces.
 - DDL and DML are physically separated; DDL is included before DML.
-- Between levels — an absolute path `/db/changelog/...`, inside a version — `relativeToChangelogFile="true"`.
+- Between levels: an absolute path `/db/changelog/...`, inside a version: `relativeToChangelogFile="true"`.
 - Every `changeSet` has a `<rollback>` and `author="FStavcev"`.
 - `CREATE TABLE IF NOT EXISTS`; commas at the beginning of lines; explicit constraint names.
 
 **Module boundaries**
 - Oracle specifics only in `module-oracle` and `module-migration/source/oracle`,
-  Postgres specifics — only in `module-postgres`.
+  Postgres specifics: only in `module-postgres`.
 - There is no shared `common` module and none is planned: the modules are deliberately independent, duplicated
   layers are a conscious decision, not a defect. Do not "optimize" it away by merging.
 - `module-migration` writes to PostgreSQL only through the target gateways
@@ -1124,22 +1124,22 @@ The source of truth is `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`. In case of con
    `baileyseyes.oracletopostgres.postgres.*` contain classes with the same names
    (`UserService`, `OrderService`, `UserEntity`, `OrderEntity`, `UserController`…).
    Always check the full file path when editing.
-2. **`UserMapperImpl` / `OrderMapperImpl` are generated** in `build/generated/sources/annotationProcessor/...` —
+2. **`UserMapperImpl` / `OrderMapperImpl` are generated** in `build/generated/sources/annotationProcessor/...`:
    they are not in the sources; do not create them by hand.
-3. **`ddl-auto=validate`** — if Hibernate complains about a column type, the migration is fixed (with a new
+3. **`ddl-auto=validate`**: if Hibernate complains about a column type, the migration is fixed (with a new
    changeSet), not `ddl-auto`.
 4. **Oracle `NUMBER(19,0)`** was chosen for `Long`/`BIGINT`; the combination has been verified on a live Oracle 23 Free
    (container `gvenzl/oracle-free:23-slim`).
 5. **There are no tests.** The `src/test` directories were removed on purpose; when adding tests create
    `src/test/java/<the same package>` and add test dependencies to the module's `build.gradle.kts`.
 6. **`HELP.md`** is a Spring Initializr artifact and has nothing to do with the architecture.
-7. **`module-migration` does not use JPA** — no entities and no Liquibase. In mirror mode
+7. **`module-migration` does not use JPA**: no entities and no Liquibase. In mirror mode
    `@Transactional` sits only on the orchestration method and explicitly names `targetTransactionManager`;
    in initial-load every COPY chunk goes through `TransactionTemplate` and is committed separately.
    Schemas are created by `module-oracle` and `module-postgres`, each in its own DB.
-8. **There is no `spring-boot-starter-aop` in Spring Boot 4** — AOP is wired directly through
+8. **There is no `spring-boot-starter-aop` in Spring Boot 4**: AOP is wired directly through
    `org.aspectj:aspectjweaver` (version from the BOM); `AopAutoConfiguration` activates by itself.
-9. **Row limiting in Oracle** — `WHERE ROWNUM <= ?`, not `FETCH FIRST` (the latter requires
+9. **Row limiting in Oracle**: `WHERE ROWNUM <= ?`, not `FETCH FIRST` (the latter requires
    Oracle 12c+, `ROWNUM` works everywhere).
 10. **Two `DataSource`s in `module-migration`.** The source is marked `@Primary` and is called
     `sourceDataSource`; the target is `targetDataSource` with its own `targetJdbcTemplate` and
@@ -1154,9 +1154,9 @@ The source of truth is `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`. In case of con
 11.1. **Memory does not depend on volume.** Source tables are read in keyset pages
     (`migration.source.chunk-size`), the page is written to `TEMP` staging and applied by
     set-based SQL. There are no full source→target maps or source id lists in Java.
-11.2. **Two modes.** By default `MIGRATION_MODE=initial-load` — migration with downtime:
+11.2. **Two modes.** By default `MIGRATION_MODE=initial-load`: migration with downtime:
     COPY preserving source ids, `truncate-target`/`resume` and a separate commit per chunk.
-    The alternative `MIGRATION_MODE=mirror` — mirror synchronization without downtime.
+    The alternative `MIGRATION_MODE=mirror`: mirror synchronization without downtime.
     `SourceRowMapper` lives outside the `service..*` package, otherwise `LoggingAspect` would write
     a log line for every record.
 11.3. **Async job.** `POST /run/async` returns a `jobId`; `GET /run/{jobId}` returns
@@ -1189,7 +1189,7 @@ The source of truth is `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`. In case of con
     into ordinary Java types, so `/rows` returns ISO dates instead of the driver's internal objects.
     For the migration, `RowValues` additionally supports Oracle-specific values.
 14. **Write errors.** A uniqueness, FK or check-constraint violation on INSERT/UPDATE
-    is returned as `409`; an unavailable DB or missing tables — as `503`.
+    is returned as `409`; an unavailable DB or missing tables are reported as `503`.
     The set-based steps verify map completeness after every chunk: if a source row cannot be
     matched unambiguously to a target row, the run fails with a clear error instead of losing data.
 15. **Schema diff is diagnostic, not migrational.** `GET /schema/diff` checks tables,
@@ -1201,7 +1201,7 @@ The source of truth is `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`. In case of con
     be run against one schema.
 17. **Schema drift.** The schema module adds missing tables and nullable columns, creates
     indexes/FKs for new tables. Types of existing columns and PK/unique/FK of existing tables
-    are not changed automatically — deliberately, to avoid destructive DDL.
+    are not changed automatically: deliberately, to avoid destructive DDL.
 18. **Unsupported Oracle objects.** Views, triggers, PL/SQL, synonyms, grants, partitioning
     and tablespaces are not migrated automatically and end up in `unsupportedObjects`/warnings.
 19. **SYSTEM as the source.** In the demo the Oracle application uses `SYSTEM`, so system
@@ -1213,18 +1213,18 @@ The source of truth is `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`. In case of con
 ## 12. Quick checklist for an AI agent
 
 - [ ] Read `KODA.md` and `LIQUIBASE-ARCHITECTURE.md`.
-- [ ] Know which module I am working in — changes are not mixed between modules.
+- [ ] Know which module I am working in: changes are not mixed between modules.
 - [ ] Remember the migration direction: **Oracle (SOURCE) → PostgreSQL (TARGET)**.
-- [ ] If I change the schema — I created a new changeSet in `ddl/YYYYMM/` and duplicated it in the second CRUD module.
-- [ ] If I change the CRUD API — I updated the second CRUD module synchronously (the structure must stay identical),
+- [ ] If I change the schema: I created a new changeSet in `ddl/YYYYMM/` and duplicated it in the second CRUD module.
+- [ ] If I change the CRUD API: I updated the second CRUD module synchronously (the structure must stay identical),
       including `User` and `Order`.
-- [ ] If I add a DBMS source to the migration — only new contract implementations, the controller is untouched.
-- [ ] If I add a generic table to initial-load — I created the target table and added the
+- [ ] If I add a DBMS source to the migration: only new contract implementations, the controller is untouched.
+- [ ] If I add a generic table to initial-load: I created the target table and added the
       source name to `migration.initial-load.include-tables`.
-- [ ] If I change mirror users/orders — I updated `MigrationOrchestrationService`, `MigrationStatus`
+- [ ] If I change mirror users/orders: I updated `MigrationOrchestrationService`, `MigrationStatus`
       and `PostgresTargetGateway`.
 - [ ] `ddl-auto` is still `validate`.
-- [ ] The source table name in SQL goes through `qualifiedTableName()` — no direct interpolation.
+- [ ] The source table name in SQL goes through `qualifiedTableName()`: no direct interpolation.
 - [ ] Writes to PostgreSQL go only through `targetJdbcTemplate` and `targetTransactionManager`.
 - [ ] I ran `./gradlew clean build` and the build is green.
 - [ ] I did not `git commit` without an explicit request from the user.

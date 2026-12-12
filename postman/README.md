@@ -10,9 +10,9 @@
 
 2. Запущены три приложения:
 
-   - `module-oracle` — http://localhost:8081
-   - `module-postgres` — http://localhost:8082
-   - `module-migration` — http://localhost:8083
+   - `module-oracle`: http://localhost:8081
+   - `module-postgres`: http://localhost:8082
+   - `module-migration`: http://localhost:8083
 
 3. Для эталонного прогона базы должны быть чистыми:
 
@@ -44,10 +44,10 @@
 
 - health schema-модуля;
 - `GET /status` до apply;
-- `GET /preview` — DDL не пустой;
-- `POST /apply` — схема создана;
-- `GET /status` после apply — `valid=true`;
-- повторный `POST /apply` — идемпотентность;
+- `GET /preview`: DDL не пустой;
+- `POST /apply`: схема создана;
+- `GET /status` после apply: `valid=true`;
+- повторный `POST /apply`: идемпотентность;
 - финальный `GET /status`.
 
 Ожидаемо: **7 запросов, 25 assertions, 0 failed**.
@@ -72,9 +72,9 @@ $env:TARGET_POSTGRES_SCHEMA='auto_migration'
 
 ## Запуск
 
-Вариант 1 — вручную: открывай папки по порядку и нажимай **Send**.
+Вариант 1, вручную: открывай папки по порядку и нажимай **Send**.
 
-Вариант 2 — автоматически: выдели коллекцию → **Run** → **Run Oracle → PostgreSQL: migration check**.
+Вариант 2, автоматически: выдели коллекцию → **Run** → **Run Oracle → PostgreSQL: migration check**.
 
 Папки:
 
