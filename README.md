@@ -1,5 +1,13 @@
 # oracle-to-postgres
 
+**[Русский](README.md)** · [English](README.en.md)
+
+<p align="left">
+  <a href="https://github.com/baileyseye/oracle-to-postgres/actions/workflows/deploy-pages.yml"><img src="https://github.com/baileyseye/oracle-to-postgres/actions/workflows/deploy-pages.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License: GPL-3.0">
+  <img src="https://img.shields.io/badge/Java-25-orange?logo=openjdk&logoColor=white" alt="Java 25">
+</p>
+
 Демонстрационный проект: **два независимых Spring Boot приложения** с идентичной структурой слоёв и
 одинаковой бизнес-логикой (CRUD над `User` и `Order`), но разными СУБД — **Oracle** и **PostgreSQL**.
 Четвёртый модуль — schema migration, который строит PostgreSQL-схему по Oracle. Третий —
