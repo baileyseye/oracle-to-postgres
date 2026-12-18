@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
 /**
- * Итоги одного запуска миграции.
+ * Итоги одного запуска initial-load.
  */
 @Data
 @Builder
@@ -21,7 +21,7 @@ import lombok.experimental.FieldDefaults;
 public class MigrationReport {
 
     /**
-     * Режим выполнения: MIRROR или INITIAL_LOAD.
+     * Режим выполнения: INITIAL_LOAD.
      */
     String mode;
 
@@ -36,7 +36,7 @@ public class MigrationReport {
     Boolean sourceIdle;
 
     /**
-     * Результат validation source vs target для initial-load.
+     * Результат validation source vs target.
      */
     MigrationValidationReport validation;
 
@@ -61,16 +61,6 @@ public class MigrationReport {
     long usersInserted;
 
     /**
-     * Сколько пользователей обновлено в PostgreSQL.
-     */
-    long usersUpdated;
-
-    /**
-     * Сколько пользователей удалено из PostgreSQL как отсутствующие в Oracle.
-     */
-    long usersDeleted;
-
-    /**
      * Сколько заказов прочитано из Oracle.
      */
     long ordersRead;
@@ -79,16 +69,6 @@ public class MigrationReport {
      * Сколько заказов добавлено в PostgreSQL.
      */
     long ordersInserted;
-
-    /**
-     * Сколько заказов обновлено в PostgreSQL.
-     */
-    long ordersUpdated;
-
-    /**
-     * Сколько заказов удалено из PostgreSQL как отсутствующие в Oracle.
-     */
-    long ordersDeleted;
 
     /**
      * Дополнительные таблицы, загруженные generic-путём.

@@ -34,14 +34,12 @@ function migrationBootCommand(
 ): string {
   if (shell === 'bash') {
     return [
-      'MIGRATION_MODE=initial-load \\',
       `TARGET_POSTGRES_SCHEMA=${owner} \\`,
       `${gradle(shell)} :module-migration:bootRun`,
     ].join('\n');
   }
 
   return [
-    '$env:MIGRATION_MODE="initial-load"',
     `$env:TARGET_POSTGRES_SCHEMA="${owner}"`,
     `${gradle(shell)} :module-migration:bootRun`,
   ].join('\n');
@@ -53,7 +51,7 @@ function schemaStep(owner: SchemaOwnerId, shell: StartShell): StartStep {
       id: 'schema',
       title: 'Создать схему public',
       description:
-        'Liquibase модуля module-postgres создаёт users, orders, insurance_program_users и migration_entity_map.',
+        'Liquibase модуля module-postgres создаёт users, orders и insurance_program_users.',
       commands: [
         {
           label: 'терминал 1',
@@ -130,7 +128,7 @@ function createSteps(owner: SchemaOwnerId, shell: StartShell): StartStep[] {
           value: `${curlCommand(shell)} -X POST "http://localhost:8083/api/v1/migration/run/async"`,
         },
       ],
-      note: 'В демо-конфиге barge.migration.truncate-before-load=true: стартер очищает таблицы из плана (users, orders, insurance_program_users), а populate-mapping отдельно очищает migration_entity_map. Для production или resume задайте MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false.',
+      note: 'В демо-конфиге barge.migration.truncate-before-load=true: стартер очищает таблицы из плана (users, orders, insurance_program_users) перед загрузкой. Для production или resume задайте MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false.',
       noteTone: 'warning',
     },
     {

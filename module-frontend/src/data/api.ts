@@ -97,8 +97,8 @@ const MIGRATION_ENDPOINTS: readonly ApiEndpoint[] = [
     path: '/api/v1/migration/run',
     title: 'Синхронный запуск',
     description:
-      'Запускает режим из MIGRATION_MODE. Для initial-load validation с ошибкой ' +
-      'возвращает 422 и отчёт; FAILED означает, что приложение открывать нельзя.',
+      'Запускает initial-load Oracle → PostgreSQL через barge starter. ' +
+      'Validation с ошибкой возвращает 422 и отчёт; FAILED означает, что приложение открывать нельзя.',
     responseType: 'MigrationReport',
     successStatus: 200,
     responseCodes: [200, 409, 422, 500, 503],
@@ -113,8 +113,8 @@ const MIGRATION_ENDPOINTS: readonly ApiEndpoint[] = [
     path: '/api/v1/migration/run/async',
     title: 'Async-запуск',
     description:
-      'Фоновый initial-load: 202 + jobId. Второй активный job получает 409. ' +
-      'Отмена mirror не поддерживается.',
+      'Фоновый initial-load: 202 + jobId. Второй активный job получает 409; ' +
+      'состояние хранится в audit-таблице migration_job.',
     responseType: 'MigrationJobResponse',
     successStatus: 202,
     responseCodes: [202, 409, 500],
@@ -143,7 +143,7 @@ const MIGRATION_ENDPOINTS: readonly ApiEndpoint[] = [
     path: '/api/v1/migration/run/{jobId}/cancel',
     title: 'Отмена job',
     description:
-      'Запрашивает отмену initial-load между чанками. Для mirror и финализации — 409.',
+      'Запрашивает отмену initial-load между чанками. Для финализации и завершённого job — 409.',
     responseType: 'MigrationJobResponse',
     successStatus: 200,
     responseCodes: [200, 404, 409],

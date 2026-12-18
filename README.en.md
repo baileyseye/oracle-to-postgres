@@ -20,12 +20,9 @@ the schema and the data. There are two target modes:
 - **Liquibase-owned**: the `public` schema is created by `module-postgres`;
 - **schema-migration-owned**: the `auto_migration` schema is created by `module-schema-migration`.
 
-The data migration mode is selected by the `MIGRATION_MODE` env:
-
-- `initial-load` (**default**): migration with a stopped environment: `COPY`, preservation of
-  source ids, chunked commits, no upsert and no stale logic;
-- `mirror`: an alternative for mirror synchronization without downtime, driven by `migration_entity_map`,
-  with upsert/adoption/stale.
+Data migration runs through a single **initial-load** scenario via `barge-spring-boot-starter`:
+migration with a stopped environment, `COPY` preserving source ids, chunked commits and a
+validation gate. The mirror mode is not part of this repository.
 
 > ⚠️ **This file is a project map for developers and AI agents.** If you change the structure,
 > update the map in the same commit.
@@ -79,7 +76,7 @@ the root; it is a Spring Initializr artifact (see section 11).
 |---|---|---|---|
 | `module-oracle` | **SOURCE**: the old system | yes: `users`, `orders` (4 rows), `insurance_program_users` (10 rows) | 8081 |
 | `module-postgres` | **TARGET**: the new system, the schema is created by Liquibase | `public`; `orders` is empty before migration, `insurance_program_users` is not migrated | 8082 |
-| `module-migration` | **DATA MIGRATION**: reads Oracle and writes into the already prepared PostgreSQL schema | no data of its own; requires ready tables and `migration_entity_map` | 8083 |
+| `module-migration` | **DATA MIGRATION**: initial-load via the barge starter into the prepared PostgreSQL schema | no data of its own; requires ready `users`, `orders`, `insurance_program_users` tables; the starter creates `migration_job*` audit tables | 8083 |
 | `module-schema-migration` | **SCHEMA MIGRATION**: reads Oracle and creates a PostgreSQL schema from scratch | `auto_migration` | 8084 |
 
 **Ownership policy:**
@@ -91,9 +88,9 @@ the root; it is a Spring Initializr artifact (see section 11).
   audit, the barge starter creates the service tables `migration_job`, `migration_job_table` and
   `migration_job_schema` in that schema (the base table name is configurable through
   `barge.migration.audit.table-name`);
-- `module-schema-migration` additionally creates the auxiliary `migration_entity_map`, so that the data module
-  can work with the new schema without Liquibase; in `module-migration`, populating this map after
-  initial-load (`migration.initial-load.populate-mapping=true`) remains a module-owned step.
+- `module-schema-migration` creates only domain tables and sequences in `auto_migration`; the
+  `migration_entity_map` table from the removed mirror mode is dropped by the
+  `drop-migration-entity-map-table` changeSet in `module-postgres`.
 
 Direction: **Oracle → PostgreSQL**.
 
@@ -185,10 +182,7 @@ module-migration/
     │   │   │   ├── IndexMetadata.java            ← описание индекса: уникальность + колонки
     │   │   │   ├── IndexMetadataReader.java      ← чтение индексов через DatabaseMetaData
     │   │   │   ├── JdbcTableMetadataReader.java  ← колонки, PK и FK через DatabaseMetaData
-    │   │   │   ├── MigrationEntity.java          ← тип сущности: USER / ORDER
-    │   │   │   ├── PrimaryKeyMetadata.java       ← имя и состав колонок PK
-    │   │   │   ├── RowValues.java                ← извлечение колонок Oracle без учёта регистра
-    │   │   │   └── SourceRowMapper.java          ← Oracle row → UserRow/OrderRow вне AOP-логирования
+    │   │   │   └── PrimaryKeyMetadata.java       ← имя и состав колонок PK
     │   │   └── exception/
     │   │       ├── MigrationException.java      ← базовое RuntimeException модуля
     │   │       ├── TableNotFoundException.java  ← 404, таблицы нет в метаданных
@@ -199,57 +193,47 @@ module-migration/
     │   │
     │   ├── controller/MigrationController.java  ← чтение источника + /run + /status
     │   ├── dto/
-    │   │   ├── MigrationReport.java             ← режим, counts, validation, generic tables
-    │   │   ├── MigrationStatus.java             ← COUNT(*) и количество управляемых строк
+    │   │   ├── MigrationReport.java             ← counts, validation, generic tables
+    │   │   ├── MigrationStatus.java             ← COUNT(*) source/target
     │   │   ├── SchemaDiffReport.java            ← итог сравнения: errors/warnings/infos
     │   │   ├── SchemaIssue.java                 ← одно расхождение с severity
     │   │   └── TableDiff.java                   ← расхождения по одной таблице
     │   │
-    │   ├── service/                             ← бизнес-логика переноса
-    │   │   ├── MigrationMode.java               ← MIRROR / INITIAL_LOAD
-    │   │   ├── MigrationRunService.java         ← выбор режима через @Value migration.mode
-    │   │   ├── InitialLoadMigrationService.java ← адаптер barge starter: отчёт, job, populate-mapping
-    │   │   ├── InitialLoadProperties.java       ← populate-mapping для последующего mirror
-    │   │   ├── UserMigrationService.java        ← mirror users: keyset-чанки + stale
-    │   │   ├── OrderMigrationService.java       ← mirror orders: FK через карту в PostgreSQL
-    │   │   ├── MigrationOrchestrationService.java ← mirror: lock → users → orders → cleanup
-    │   │   ├── MigrationJobManager.java         ← async jobs, progress, cancel
-    │   │   ├── MigrationJobState.java           ← состояние async job (mirror / общий DTO)
+    │   ├── service/                             ← адаптер initial-load и диагностика
+    │   │   ├── MigrationRunService.java         ← синхронный запуск через адаптер
+    │   │   ├── InitialLoadMigrationService.java ← адаптер barge starter: отчёт, job, ошибки
+    │   │   ├── MigrationJobManager.java         ← тонкий фасад async job
     │   │   ├── MigrationStatisticsService.java  ← COUNT(*) в Oracle и PostgreSQL
     │   │   ├── SchemaDiffService.java           ← сравнение таблиц, колонок, PK/FK, индексов, CHECK
     │   │   ├── SchemaTypeCompatibility.java     ← Oracle→PostgreSQL type compatibility
-    │   │   ├── SchemaValidationProperties.java  ← fail-on-warnings, check comparison
-    │   │   ├── row/                             ← UserRow / OrderRow: одна строка чанка
-    │   │   └── result/                          ← record-результаты шагов mirror
+    │   │   └── SchemaValidationProperties.java  ← fail-on-warnings, check comparison
     │   │
     │   ├── source/                              ← слой доступа к источнику (Oracle)
     │   │   ├── config/
     │   │   │   ├── MigrationSourceProperties.java ← @ConfigurationProperties("migration.source")
     │   │   │   ├── SourceDataSourceProperties.java ← @ConfigurationProperties("spring.datasource")
-    │   │   │   └── SourceDataSourceConfig.java  ← @Primary sourceDataSource + sourceJdbcTemplate
+    │   │   │   └── SourceDataSourceConfig.java  ← @Primary sourceDataSource + псевдоним для barge starter
     │   │   ├── contract/
     │   │   │   ├── MetadataProvider.java        ← listTables, listColumns, listIndexes, qualifiedTableName
-    │   │   │   └── RowReader.java               ← readRows, readRowsAfter (keyset), forEachRow
+    │   │   │   └── RowReader.java               ← readRows и keyset-контракты
     │   │   ├── oracle/
     │   │   │   ├── OracleMetadataProvider.java  ← DatabaseMetaData + схема + wildcard-исключения
-    │   │   │   └── OracleRowReader.java         ← keyset-страницы, ROWNUM, нормализация JDBC-типов
+    │   │   │   └── OracleRowReader.java         ← ROWNUM, нормализация JDBC-типов
     │   │   └── service/MigrationSourceService.java ← оркестрация read-only эндпоинтов
     │   │
-    │   └── target/                              ← слой записи в PostgreSQL
+    │   └── target/                              ← доступ к PostgreSQL-приёмнику
     │       ├── config/
     │       │   ├── MigrationTargetProperties.java ← @ConfigurationProperties("migration.target")
-    │       │   └── TargetDataSourceConfig.java  ← targetDataSource, targetJdbcTemplate, targetTransactionManager
+    │       │   └── TargetDataSourceConfig.java  ← targetDataSource и targetJdbcTemplate
     │       └── service/
-    │           ├── ChunkResult.java             ← inserted/updated одного чанка
-    │           ├── PostgresChunkGateway.java    ← mirror: staging + set-based upsert/adoption/stale
-    │           └── PostgresTargetGateway.java   ← метаданные, таблицы, advisory lock, счётчики
+    │           └── PostgresTargetGateway.java   ← метаданные, таблицы и счётчики
     │
     └── resources/application.yaml               ← два datasource, migration.source.*, migration.target.*, barge.migration.*
 ```
 
 Initial-load (planning, reading, COPY, retry, validation, sequences, guard and audit) is performed
 by `barge-spring-boot-starter`; the module keeps a thin `InitialLoadMigrationService` adapter to
-its REST contract and `populate-mapping` for `migration_entity_map`.
+its REST contract.
 
 **Key idea behind extending the source:** the controller depends **only** on `MetadataProvider` / `RowReader`.
 A new source DBMS = a new `source/<db>/` package with two implementations; the controller and the service stay unchanged.
@@ -271,58 +255,16 @@ OracleRowReader                  SELECT * FROM "SCHEMA"."TABLE" WHERE ROWNUM <= 
 Oracle (SOURCE)
 ```
 
-**Mirror migration flow:**
+**Initial-load flow:**
 
 ```
 POST /api/v1/migration/run
  ▼
 MigrationController
  ▼
-MigrationOrchestrationService    @Transactional("targetTransactionManager")
- ├─ advisory xact lock           защита от параллельных запусков
- ├─ runId = txid_current()       идентификатор запуска для last_seen_run
- ├─ UserMigrationService         keyset-страницы users по id
- │    ├─ OracleRowReader         WHERE id > ? ORDER BY id, ROWNUM <= chunk-size
- │    ├─ temp staging users      batch INSERT только текущего чанка
- │    └─ set-based SQL           update mapped / adopt by username / insert new / mark seen
- ├─ OrderMigrationService        keyset-страницы orders по id
- │    ├─ temp staging orders     batch INSERT только текущего чанка
- │    └─ set-based SQL           user_id через join с migration_entity_map
- └─ UserMigrationService         DELETE ... WHERE last_seen_run <> runId
+MigrationRunService
  ▼
-PostgresChunkGateway             память ограничена одним чанком
-```
-
-**Memory:** the source is read page by page (`migration.source.chunk-size`, 5000 by default),
-and each page goes straight into PostgreSQL. There are no maps covering the whole table in Java; the
-`source_id → target_id` matching, adoption by `username`/`order_number` and the search for stale rows are
-done by SQL in the target. That is why the heap does not depend on the number of records in Oracle.
-
-**Mirroring:** for every entity type the `source_id → target_id` correspondence is stored
-in the `migration_entity_map` table (created by Liquibase of the `module-postgres` module). The
-`last_seen_run` column records that a row was seen in the current run. Therefore:
-
-- when `username` or `order_number` changes, **the same** target row is updated;
-- rows deleted from Oracle are deleted from PostgreSQL;
-- orders are deleted before users, so that the FK is not violated;
-- native PostgreSQL rows that do not exist in Oracle (for example, `postgres_admin`/`postgres_reader`)
-  have no entry in `migration_entity_map` and are left untouched.
-
-**Idempotency:** a repeated `/run` updates the managed rows and does not create duplicates.
-In mirror mode the source Oracle ids are not copied into PostgreSQL: they are stored only
-in `migration_entity_map`. All target writes happen in a single transaction: an error
-at any step rolls back the entire transfer. A parallel `/run` is rejected by the advisory lock (409).
-
-**Initial-load flow (`MIGRATION_MODE=initial-load`):**
-
-```
-POST /api/v1/migration/run
- ▼
-MigrationController
- ▼
-MigrationRunService              @Value("${migration.mode}")
- ▼
-InitialLoadMigrationService      адаптер к DTO модуля + populate-mapping
+InitialLoadMigrationService      адаптер к DTO модуля и job-снимкам
  ▼
 MigrationRunner (barge-spring-boot-starter)
  ├─ advisory lock (session-level, ключ 7346287123456789)
@@ -367,10 +309,6 @@ renaming a table/column. For a single numeric PK, keyset, range parallelism and 
 budget is limited by `max-lob-page-bytes` (64 MiB by default, `0` disables it), and `chunk-size`
 sets the chunk size. COPY chunks are retried on transient SQLState 08/40/53 with exponential
 backoff and jitter; keyset chunks are reconciled against the target before a retry.
-
-An additional module step: with `migration.initial-load.populate-mapping=true`, after a successful
-load and validation `migration_entity_map` is populated as `source_id = target_id` (with
-`truncate-before-load=true` the map is cleared first).
 
 **SQL injection protection:** a table name coming from a path parameter goes through
 `qualifiedTableName()`, which matches it against the list from `DatabaseMetaData`, adds the schema
@@ -566,34 +504,24 @@ curl "http://localhost:8083/api/v1/migration/status"
 # 5. сравнить схему Oracle и PostgreSQL
 curl "http://localhost:8083/api/v1/migration/schema/diff"
 
-# 6. запустить перенос в режиме из MIGRATION_MODE (по умолчанию initial-load)
+# 6. запустить initial-load
 curl -X POST "http://localhost:8083/api/v1/migration/run"
 
 # 7. миграция с остановкой окружения
-MIGRATION_MODE=initial-load \
-  MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=true \
+MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=true \
   java -jar module-migration/build/libs/module-migration-0.0.1-SNAPSHOT.jar
 curl -X POST "http://localhost:8083/api/v1/migration/run"
 
-# 8. альтернатива без остановки: зеркальная синхронизация
-MIGRATION_MODE=mirror java -jar module-migration/build/libs/module-migration-0.0.1-SNAPSHOT.jar
-curl -X POST "http://localhost:8083/api/v1/migration/run"
-
-# 9. длинная initial-load через async job
+# 8. длинная initial-load через async job
 curl -X POST "http://localhost:8083/api/v1/migration/run/async"
 curl "http://localhost:8083/api/v1/migration/run/{jobId}"
 curl -X POST "http://localhost:8083/api/v1/migration/run/{jobId}/cancel"
 ```
 
-`mode` in the response shows the mode actually selected (`MIRROR` or `INITIAL_LOAD`).
-`MIGRATION_MODE` is read when the application starts; an invalid value stops the startup
-with a clear error.
-
-For initial-load, async job history is stored in the starter's audit tables (`migration_job`,
-`migration_job_table`, `migration_job_schema`), so `GET /run/{jobId}` finds a job even after a
-restart; an interrupted load is continued with a new run using `MIGRATION_INITIAL_LOAD_RESUME=true`.
-Only one active initial-load job is allowed per process: a second start gets `409` (plus the
-starter's PostgreSQL advisory lock). Mirror jobs still live only in process memory.
+Async job history is stored in the starter's audit tables (`migration_job`, `migration_job_table`,
+`migration_job_schema`), so `GET /run/{jobId}` finds a job even after a restart; an interrupted load
+is continued with a new run using `MIGRATION_INITIAL_LOAD_RESUME=true`. Only one active initial-load
+job is allowed per process: a second start gets `409` (plus the starter's PostgreSQL advisory lock).
 
 `MigrationJobResponse` contains `phase`, `table`, `lastId`, `rowsLoaded` (total),
 `sourceMaxId`, `sourceScn`, `sourceIdle`, `tablesTotal`, `tablesCompleted`,
@@ -634,22 +562,19 @@ a manual review of dialect CHECK expressions.
 The startup order depends on ownership:
 
 - **Liquibase-owned `public`:** first `module-oracle` and `module-postgres` (Liquibase creates
-  `users`, `orders`, `insurance_program_users` and `migration_entity_map`), then `module-migration`.
+  `users`, `orders`, `insurance_program_users`), then `module-migration`.
 - **schema-migration-owned `auto_migration`:** first `module-oracle`, then
   `module-schema-migration` and `POST /apply`; `module-postgres` is not needed. After that
   `module-migration` is started with `TARGET_POSTGRES_SCHEMA=auto_migration` and performs `POST /run`.
 
-`POST /run` requires that the `users`, `orders` and `migration_entity_map` tables already exist
-in the selected target schema; otherwise `503` is returned, and the exact reason will be in the `module-migration` log.
-
-`/run` inserts and updates rows, and also deletes from PostgreSQL the managed rows
-that have disappeared from Oracle. Native PostgreSQL rows without an entry in `migration_entity_map`
-are preserved.
+`POST /run` requires that the `users`, `orders` and `insurance_program_users` tables already exist
+in the selected target schema; if they are missing the starter planner returns an error, and the
+exact reason is in the `module-migration` log.
 
 Response codes: `200` success; `404` the table is not in the source metadata;
-`409` data conflict in the target (uniqueness, FK, check constraint);
-`503` the source, the target or the auxiliary schema is unavailable (network, credentials, the DBMS is down,
-`module-postgres` has not created the tables yet).
+`409` data conflict or another migration is already running;
+`422` validation failed; `503` the source, target or auxiliary schema is unavailable
+(network, credentials, the DBMS is down, `module-postgres` has not created the tables yet).
 
 ### 5.3 Schema migration service (`module-schema-migration`, port 8084)
 
@@ -700,8 +625,11 @@ src/main/resources/db/changelog/
 │       ├── create-users-table.xml             ← CREATE TABLE users
 │       ├── create-orders-table.xml            ← CREATE TABLE orders + FK на users
 │       ├── create-insurance-program-users-table.xml  ← CREATE TABLE insurance_program_users
-│       ├── create-migration-entity-map-table.xml    ← карта source id → target id (только TARGET)
-│       └── add-migration-entity-map-last-seen-run.xml ← last_seen_run для stale-строк
+│       ├── create-migration-entity-map-table.xml    ← исторический changeSet mirror-таблицы
+│       └── add-migration-entity-map-last-seen-run.xml ← исторический changeSet last_seen_run
+│   └── 202612/
+│       ├── 202612-changelog-ddl.xml           ← агрегатор версии, удаляющей migration_entity_map
+│       └── drop-migration-entity-map-table.xml ← DROP TABLE migration_entity_map
 └── dml/
     ├── changelog-dml-cumulative.xml           ← агрегатор всех версий DML
     └── 202611/
@@ -716,11 +644,13 @@ Chain of includes (order = application order):
 ```
 database-changelog-master.xml
  ├─ /db/changelog/ddl/changelog-ddl-cumulative.xml        абсолютный classpath-путь
- │    └─ /db/changelog/ddl/202611/202611-changelog-ddl.xml
- │         ├─ create-users-table.xml                      relativeToChangelogFile="true"
- │         ├─ create-orders-table.xml
- │         ├─ create-insurance-program-users-table.xml
- │         └─ create-migration-entity-map-table.xml       только в module-postgres
+ │    ├─ /db/changelog/ddl/202611/202611-changelog-ddl.xml
+ │    │    ├─ create-users-table.xml                      relativeToChangelogFile="true"
+ │    │    ├─ create-orders-table.xml
+ │    │    ├─ create-insurance-program-users-table.xml
+ │    │    └─ create-migration-entity-map-table.xml       только в module-postgres
+ │    └─ /db/changelog/ddl/202612/202612-changelog-ddl.xml
+ │         └─ drop-migration-entity-map-table.xml         удаление mirror-таблицы
  └─ /db/changelog/dml/changelog-dml-cumulative.xml        DML строго после DDL
       └─ /db/changelog/dml/202611/202611-changelog-dml.xml
            ├─ insert-initial-users.xml
@@ -769,26 +699,9 @@ a demo read object.
 
 The 4-order seed exists **only in Oracle** (`insert-orders.xml`, bound to `oracle_admin` and `oracle_reader`).
 In PostgreSQL the table is created empty; the rows appear after `POST /api/v1/migration/run`.
-During the migration `user_id` is not copied directly: the source user id is replaced with the target
-one using the `migration_entity_map` map; orders deleted from Oracle are also deleted from PostgreSQL.
-
-### 6.1.3 The `migration_entity_map` table: the auxiliary map of the mirror
-
-Created **only in PostgreSQL** by the `module-postgres` module:
-
-| Column | Type | Purpose |
-|---|---|---|
-| `entity_type` | `VARCHAR(20)` | `USER` or `ORDER` |
-| `source_id` | `BIGINT` | id of the row in Oracle |
-| `target_id` | `BIGINT` | id of the corresponding row in PostgreSQL |
-| `source_key` | `VARCHAR(255)` | the last known `username` / `order_number` |
-| `last_seen_run` | `BIGINT` | XID of the run in which the source id was seen; stale rows have a different value |
-| `updated_at` | `TIMESTAMP` | time of the last synchronization |
-
-PK: `(entity_type, source_id)`, uniqueness: `(entity_type, target_id)`.
-The `last_seen_run` column is added by a separate changeSet; for `auto_migration` it is created by
-the schema migrator (including `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` for a table that already exists).
-The table is not a domain table of the CRUD modules, so there is no copy of it in Oracle.
+Initial-load preserves source user and order ids, so `orders.user_id` keeps the original Oracle id.
+The old mirror-mode service table `migration_entity_map` was created by historical changeSets and is
+dropped in version `202612`; a fresh `auto_migration` schema no longer creates it.
 
 ### 6.2 How to add a migration
 
@@ -799,8 +712,6 @@ The table is not a domain table of the CRUD modules, so there is no copy of it i
 4. Include it **at the end** of the `<include>` list in the version aggregator.
 5. `<changeSet author="FStavcev" id="unique-name">` + `<sql>` + **mandatory `<rollback>`**.
 6. Repeat for the second module: the SQL will differ by dialect.
-   The exception is the migrator's auxiliary tables (`migration_entity_map`): they exist only
-   in the PostgreSQL target.
 
 Never edit changeSets that have already been applied, and never change their `id`/`author`.
 
@@ -835,10 +746,7 @@ initial-load is configured through `barge.migration.*`, module data through `mig
 spring.datasource.url:      jdbc:oracle:thin:@//localhost:1521/FREEPDB1
 spring.datasource.hikari.pool-name: migration-source-hikari
 spring.datasource.hikari.connection-test-query: SELECT 1 FROM DUAL
-migration.mode: ${MIGRATION_MODE:initial-load}  # alternative: mirror, synchronization without downtime
-migration.initial-load.populate-mapping: ${MIGRATION_INITIAL_LOAD_POPULATE_MAPPING:false}
 migration.source.row-limit: 100
-migration.source.chunk-size: 5000
 migration.source.fetch-size: 1000
 migration.source.excluded-tables:
   - DATABASECHANGELOG
@@ -858,7 +766,6 @@ migration.target.url:       jdbc:postgresql://localhost:5432/oracletopostgres
 migration.target.schema:    public   # or auto_migration
 migration.target.hikari.pool-name: migration-target-hikari
 migration.target.hikari.connection-test-query: SELECT 1
-migration.target.rewrite-batched-inserts: true
 
 barge.migration:
   chunk-size: 50000                        # env MIGRATION_INITIAL_LOAD_CHUNK_SIZE
@@ -918,18 +825,17 @@ barge.migration:
 server.port: 8083
 ```
 
-`migration.source.chunk-size` sets the size of the keyset page in mirror mode and, accordingly,
-the upper memory bound per chunk. `barge.migration.chunk-size` is the COPY chunk size of the
-initial-load mode (50,000 by default). `row-limit` applies only to the preview endpoint
-`/tables/{name}/rows`. In `barge.migration.source`, the URL/credentials are duplicated for
-starter configuration validation, but the connection pool is reused: `SourceDataSourceConfig`
-exposes the existing `sourceDataSource` under the name `oracleSourceDataSource`, and the target
-is reused through `barge.migration.target.datasource-bean-name=targetDataSource`. Therefore
+`barge.migration.chunk-size` is the COPY chunk size of the initial-load mode (50,000 by default).
+`row-limit` applies only to the preview endpoint `/tables/{name}/rows`. In `barge.migration.source`,
+the URL/credentials are duplicated for starter configuration validation, but the connection pool is
+reused: `SourceDataSourceConfig` exposes the existing `sourceDataSource` under the name
+`oracleSourceDataSource`, and the target is reused through
+`barge.migration.target.datasource-bean-name=targetDataSource`. Therefore
 `migration.target.schema` and `barge.migration.target.schema` must point to the same schema.
 
 Initial-load env switches: `MIGRATION_INITIAL_LOAD_CHUNK_SIZE`,
 `MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET`, `MIGRATION_INITIAL_LOAD_RESUME`,
-`MIGRATION_INITIAL_LOAD_POPULATE_MAPPING`, `MIGRATION_INITIAL_LOAD_VALIDATE`,
+`MIGRATION_INITIAL_LOAD_VALIDATE`,
 `MIGRATION_INITIAL_LOAD_VALIDATE_CHECKSUMS`, `MIGRATION_INITIAL_LOAD_REQUIRE_SOURCE_IDLE`,
 `MIGRATION_INITIAL_LOAD_CAPTURE_SOURCE_SCN`, `MIGRATION_INITIAL_LOAD_FAIL_ON_SCN_CHANGE`,
 `MIGRATION_INITIAL_LOAD_ANALYZE`, `MIGRATION_INITIAL_LOAD_VACUUM`,
@@ -950,13 +856,6 @@ table. It needs headroom in the source/target Hikari pools (the YAML sets both p
 `1`, loading is strictly sequential. Parallel ranges use the `MIN/MAX` key range and a checkpoint;
 a separate range table is not needed. `max-lob-page-bytes` limits the memory for one materialized
 LOB page during range loading.
-
-If `mirror` is planned after the cutover, enable `populate-mapping=true` and do it in the same
-window: the set-based `source_id = target_id` for users/orders is noticeably cheaper than the
-first mirror run, which updates every row and builds the mapping through adoption. If mirror is
-not needed, leave it `false`: that saves writing the mapping for 100–200 million rows. With
-`truncate-before-load=true`, the `populate-mapping` step clears `migration_entity_map` before
-populating; the starter itself truncates only the tables from the plan.
 
 For `public` there are already safe example scripts:
 `classpath:initial-load/public-pre-load.sql`: drops unique/FK before COPY;
@@ -984,10 +883,10 @@ The `TARGET_POSTGRES_SCHEMA` env (if set) takes priority over YAML.
 (for example, `AQ$_*`), so that Oracle system objects are not shown.
 
 `sourceDataSource` is marked `@Primary`, so `spring.datasource` remains the primary connection.
-The target is configured separately through `migration.target.*` and has its own
-`targetTransactionManager`; `@Transactional` in `MigrationOrchestrationService` names it explicitly.
-The auxiliary `migration_entity_map` table is created by Liquibase of the `module-postgres` module; without it
-`/run` and `/status` return `503`.
+The target is configured separately through `migration.target.*` and exposes `targetJdbcTemplate`;
+the starter uses it through `barge.migration.target.datasource-bean-name=targetDataSource`.
+The starter itself creates the `migration_job`, `migration_job_table` and `migration_job_schema`
+audit tables in the target schema.
 
 All credentials can be overridden by environment variables:
 `ORACLE_URL`, `ORACLE_USERNAME`, `ORACLE_PASSWORD`,
@@ -1050,10 +949,9 @@ then start `module-migration` with `TARGET_POSTGRES_SCHEMA=auto_migration` and c
 2. Stop the application and all Oracle writers, verify that there are no active sessions.
    `barge.migration.source-guard.require-idle=true` does this automatically and prevents startup
    while sessions are alive; an SCN change during loading is fatal by default.
-3. Start `module-migration` with the initial-load mode and the pre/post scripts:
+3. Start `module-migration` with the pre/post scripts:
 
 ```bash
-export MIGRATION_MODE=initial-load
 export MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=true
 export MIGRATION_INITIAL_LOAD_PRE_LOAD_SQL=classpath:initial-load/public-pre-load.sql
 export MIGRATION_INITIAL_LOAD_POST_LOAD_SQL=classpath:initial-load/public-post-load.sql
@@ -1072,17 +970,14 @@ curl "http://localhost:8083/api/v1/migration/run/$JOB_ID"
    defaults to `true`). The load continues tables with a single numeric PK from `MAX(pk)` in the
    target; for tables without such a PK enable `reload-non-resumable-tables=true` if needed.
    The pre-load script runs again and must be idempotent.
-6. If mirror mode is planned after the cutover, set `MIGRATION_INITIAL_LOAD_POPULATE_MAPPING=true`:
-   the map is filled as `source_id = target_id`.
-7. Wait until validation becomes `valid=true` (aggregates + checksums + sequences); on `FAILED`,
+6. Wait until validation becomes `valid=true` (aggregates + checksums + sequences); on `FAILED`,
    do not start the application. Then start the application and run the smoke tests.
 
 Initial-load requires an empty target. In the demo config `truncate-before-load` defaults to
 `true` (env `MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET`), so the starter clears the plan tables
-(`users`, `orders`, `insurance_program_users` with `RESTART IDENTITY`); `migration_entity_map` is
-cleared by the `populate-mapping` step when `MIGRATION_INITIAL_LOAD_POPULATE_MAPPING` is enabled.
-This also deletes native target rows, which is why during the cutover window it is used only for
-a dedicated target. For production or when continuing with `resume=true`, set
+(`users`, `orders`, `insurance_program_users` with `RESTART IDENTITY`). This also deletes native
+target rows, which is why during the cutover window it is used only for a dedicated target. For
+production or when continuing with `resume=true`, set
 `MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false` explicitly.
 
 `MAX(pk)` is the checkpoint of the current load, not a requirement to always keep the target empty.
@@ -1107,8 +1002,8 @@ sequential streaming reads remain.
 ### 8.2 Frontend (DEMO / LIVE)
 
 `module-frontend/` is a separate npm application that is not part of the Gradle build. The showcase
-shows the architecture, modes, code, types and API contract; DEMO works without a backend,
-LIVE connects to the modules through the Vite proxy.
+shows the architecture, initial-load pipeline, code, types and API contract; DEMO works without a
+backend, LIVE connects to the modules through the Vite proxy.
 
 ```bash
 cd module-frontend
@@ -1159,10 +1054,9 @@ The source of truth for style and migrations is the global `AGENTS.md` (Java sty
   Postgres specifics: only in `module-postgres`.
 - There is no shared `common` module and none is planned: the modules are deliberately independent, duplicated
   layers are a conscious decision, not a defect. Do not "optimize" it away by merging.
-- `module-migration` writes to PostgreSQL through the mirror target gateways
-  (`PostgresTargetGateway`, `PostgresChunkGateway`) and `targetJdbcTemplate`; initial-load writes
-  through the barge starter beans (`PostgresTargetWriter`, `MigrationAuditRepository`). JPA and
-  entities never appear here.
+- `module-migration` reads metadata/counters through `PostgresTargetGateway` and `targetJdbcTemplate`;
+  initial-load writes through the barge starter beans (`PostgresTargetWriter`,
+  `MigrationAuditRepository`). JPA and entities never appear here.
 - `barge-spring-boot-starter:1.0.0` requires Spring Boot 4.2.x; the Boot version in the root
   `build.gradle.kts` is synchronized with this dependency.
 
@@ -1210,44 +1104,31 @@ The source of truth for style and migrations is the global `AGENTS.md` (Java sty
 5. **There are no tests.** The `src/test` directories were removed on purpose; when adding tests create
    `src/test/java/<the same package>` and add test dependencies to the module's `build.gradle.kts`.
 6. **`HELP.md`** is a Spring Initializr artifact and has nothing to do with the architecture.
-7. **`module-migration` does not use JPA**: no entities and no Liquibase. In mirror mode
-   `@Transactional` sits only on the orchestration method and explicitly names `targetTransactionManager`;
-   in initial-load the barge starter engine writes COPY chunks through its own `TransactionTemplate`
-   and commits each chunk separately. Schemas are created by `module-oracle` and `module-postgres`,
-   each in its own DB; the starter itself creates the `migration_job*` audit tables in the target schema.
+7. **`module-migration` does not use JPA**: no entities and no Liquibase. The barge starter engine
+   writes COPY chunks through its own `TransactionTemplate` and commits each chunk separately.
+   Schemas are created by `module-oracle` and `module-postgres`, each in its own DB; the starter
+   itself creates the `migration_job*` audit tables in the target schema.
 8. **There is no `spring-boot-starter-aop` in Spring Boot 4**: AOP is wired directly through
    `org.aspectj:aspectjweaver` (version from the BOM); `AopAutoConfiguration` activates by itself.
 9. **Row limiting in Oracle**: `WHERE ROWNUM <= ?`, not `FETCH FIRST` (the latter requires
    Oracle 12c+, `ROWNUM` works everywhere).
 10. **Two `DataSource`s in `module-migration`.** The source is marked `@Primary` and is called
-    `sourceDataSource`; the target is `targetDataSource` with its own `targetJdbcTemplate` and
-    `targetTransactionManager`. When adding beans, specify the qualifier explicitly, otherwise Spring
-    picks the source. For barge starter, `SourceDataSourceConfig` exposes the alias
-    `oracleSourceDataSource` over the same pool, and the target is reused through
+    `sourceDataSource`; the target is `targetDataSource` with its own `targetJdbcTemplate`. When
+    adding beans, specify the qualifier explicitly, otherwise Spring picks the source. For barge
+    starter, `SourceDataSourceConfig` exposes the alias `oracleSourceDataSource` over the same pool,
+    and the target is reused through
     `barge.migration.target.datasource-bean-name=targetDataSource`. The module's own metadata/reader
     beans are named `migrationOracleMetadataProvider` and `migrationOracleRowReader` to avoid
     colliding with the starter auto-configuration bean names (`oracleMetadataProvider`,
     `oracleRowReader`).
-11. **Mirror migration.** The `source_id → target_id` correspondence is stored in
-    `migration_entity_map`, so changing `username`/`order_number` updates the same row,
-    and a deletion in Oracle deletes the row in PostgreSQL. Native PostgreSQL rows without an entry
-    in the map (`postgres_admin`/`postgres_reader`) are preserved: only the set managed by
-    the migration is mirrored. `last_seen_run` = the XID of the current run; rows with a different value
-    are deleted after orders, so that the FK is not violated.
-11.1. **Memory does not depend on volume.** Source tables are read in keyset pages
-    (`migration.source.chunk-size`), the page is written to `TEMP` staging and applied by
-    set-based SQL. There are no full source→target maps or source id lists in Java.
-11.2. **Two modes.** By default `MIGRATION_MODE=initial-load`: migration with downtime through the
-    barge starter: COPY preserving source ids, `truncate-before-load`/`resume-enabled`, strict
-    type/coverage planning and a separate commit per chunk. The alternative
-    `MIGRATION_MODE=mirror`: the module's own mirror synchronization without downtime through
-    `PostgresChunkGateway`. `SourceRowMapper` lives outside the `service..*` package, otherwise
-    `LoggingAspect` would write a log line for every record.
+11. **Single data migration scenario.** The repository implements initial-load through the barge
+    starter: COPY preserving source ids, `truncate-before-load`/`resume-enabled`, strict
+    type/coverage planning and a separate commit per chunk. The separate mirror mode and its
+    `migration_entity_map` table were removed; the table is dropped by historical changeSet `202612`.
 11.3. **Async job.** `POST /run/async` returns a `jobId`; `GET /run/{jobId}` returns
     phase/rowsLoaded/tablesProgress/sourceScn/report; `POST /run/{jobId}/cancel` cancels
-    initial-load between chunks. For initial-load, job state and history live in the starter's
-    audit tables; for mirror, in process memory. Only one active job is allowed per process
-    (409 on the second), plus the starter's PostgreSQL advisory lock.
+    initial-load between chunks. Job state and history live in the starter's audit tables. Only one
+    active job is allowed per process (409 on the second), plus the starter's PostgreSQL advisory lock.
 11.4. **Source consistency and validation.** Before loading, active Oracle sessions in the
     source schema (`v$session`) are checked and the SCN is captured; an SCN change during loading
     is fatal by default (`fail-on-scn-change=true`). After loading, counts, aggregates, SHA-256
@@ -1278,11 +1159,8 @@ The source of truth for style and migrations is the global `AGENTS.md` (Java sty
     is used. Oracle system tables are filtered out by the `excluded-tables` patterns.
 13. **Oracle JDBC types.** `OracleRowReader` normalizes `TIMESTAMP`, `DATE`, `CLOB` and `BLOB`
     into ordinary Java types, so `/rows` returns ISO dates instead of the driver's internal objects.
-    For the migration, `RowValues` additionally supports Oracle-specific values.
-14. **Write errors.** A uniqueness, FK or check-constraint violation on INSERT/UPDATE
-    is returned as `409`; an unavailable DB or missing tables are reported as `503`.
-    The set-based steps verify map completeness after every chunk: if a source row cannot be
-    matched unambiguously to a target row, the run fails with a clear error instead of losing data.
+14. **Write errors.** A uniqueness, FK or check-constraint violation is translated to `409`;
+    an unavailable DB is reported as `503`, a validation error as `422`.
 15. **Schema diff is diagnostic, not migrational.** `GET /schema/diff` checks tables,
     columns, type compatibility, nullable, defaults, identity, PK, FK, unique/indexes and CHECK.
     Errors block validation; warnings and info are reported separately. The validator does not generate DDL
@@ -1312,11 +1190,10 @@ The source of truth for style and migrations is the global `AGENTS.md` (Java sty
 - [ ] If I add a DBMS source to the migration: only new contract implementations, the controller is untouched.
 - [ ] If I add a table to initial-load: I created the target table and added the source name to
       `barge.migration.include-tables`.
-- [ ] If I change mirror users/orders: I updated `MigrationOrchestrationService`, `MigrationStatus`
-      and `PostgresTargetGateway`.
 - [ ] `ddl-auto` is still `validate`.
 - [ ] The source table name in SQL goes through `qualifiedTableName()`: no direct interpolation.
-- [ ] Writes to PostgreSQL go only through `targetJdbcTemplate` and `targetTransactionManager`.
+- [ ] Writes to PostgreSQL go through `targetJdbcTemplate` (diagnostics) and the barge starter beans
+      (`PostgresTargetWriter`, `MigrationAuditRepository`).
 - [ ] I ran `./gradlew clean build` and the build is green.
 - [ ] I did not `git commit` without an explicit request from the user.
 

@@ -26,13 +26,6 @@ public class MigrationSourceProperties {
     int rowLimit = 100;
 
     /**
-     * Размер страницы keyset-чтения при зеркальной миграции.
-     * <br>
-     * Определяет верхнюю границу памяти на один чанк и размер одного staging-набора.
-     */
-    int chunkSize = 5000;
-
-    /**
      * JDBC fetch size для чтения Oracle.
      * <br>
      * Oracle JDBC по умолчанию префетчит около 10 строк; для больших таблиц это

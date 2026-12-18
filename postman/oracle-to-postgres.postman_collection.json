@@ -241,7 +241,7 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test(\"All counters are present\", () => {",
-                  "  [\"sourceUsers\", \"targetUsers\", \"targetManagedUsers\", \"sourceOrders\", \"targetOrders\", \"targetManagedOrders\"].forEach(k => pm.expect(body).to.have.property(k));",
+                  "  [\"sourceUsers\", \"targetUsers\", \"sourceOrders\", \"targetOrders\"].forEach(k => pm.expect(body).to.have.property(k));",
                   "});",
                   "pm.test(\"Source has seed data\", () => {",
                   "  pm.expect(body.sourceUsers).to.be.at.least(2);",
@@ -392,7 +392,7 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test(\"Report has all counters\", () => {",
-                  "  [\"usersRead\", \"usersInserted\", \"usersUpdated\", \"usersDeleted\", \"ordersRead\", \"ordersInserted\", \"ordersUpdated\", \"ordersDeleted\"].forEach(k => pm.expect(body).to.have.property(k));",
+                  "  [\"usersRead\", \"usersInserted\", \"ordersRead\", \"ordersInserted\"].forEach(k => pm.expect(body).to.have.property(k));",
                   "});",
                   "pm.test(\"Source users were read\", () => pm.expect(body.usersRead).to.be.at.least(2));",
                   "pm.test(\"Source orders were read\", () => pm.expect(body.ordersRead).to.be.at.least(4));",
@@ -423,9 +423,8 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"All Oracle orders are managed in PostgreSQL\", () => pm.expect(body.targetManagedOrders).to.eql(body.sourceOrders));",
-                  "pm.test(\"All Oracle users are managed in PostgreSQL\", () => pm.expect(body.targetManagedUsers).to.eql(body.sourceUsers));",
-                  "pm.test(\"PostgreSQL seeds are preserved\", () => pm.expect(body.targetUsers).to.be.at.least(body.sourceUsers + 2));",
+                  "pm.test(\"All Oracle users are loaded into PostgreSQL\", () => pm.expect(body.targetUsers).to.be.at.least(body.sourceUsers));",
+                  "pm.test(\"All Oracle orders are loaded into PostgreSQL\", () => pm.expect(body.targetOrders).to.be.at.least(body.sourceOrders));",
                   "pm.collectionVariables.set(\"usersAfterFirstRun\", body.targetUsers);",
                   "pm.collectionVariables.set(\"ordersAfterFirstRun\", body.targetOrders);"
                 ]
@@ -457,9 +456,9 @@
                   "const reader = body.content.find(u => u.username === \"oracle_reader\");",
                   "pm.test(\"oracle_admin migrated\", () => pm.expect(admin).to.be.an(\"object\"));",
                   "pm.test(\"oracle_reader migrated\", () => pm.expect(reader).to.be.an(\"object\"));",
-                  "pm.test(\"Source IDs were remapped\", () => {",
-                  "  pm.expect(admin.id).to.not.eql(1);",
-                  "  pm.expect(reader.id).to.not.eql(2);",
+                  "pm.test(\"Source user ids are preserved\", () => {",
+                  "  pm.expect(admin.id).to.eql(1);",
+                  "  pm.expect(reader.id).to.eql(2);",
                   "});",
                   "if (admin) pm.collectionVariables.set(\"oracleAdminTargetId\", admin.id);",
                   "if (reader) pm.collectionVariables.set(\"oracleReaderTargetId\", reader.id);"
@@ -540,11 +539,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"No duplicate users\", () => pm.expect(body.usersInserted).to.eql(0));",
-                  "pm.test(\"No duplicate orders\", () => pm.expect(body.ordersInserted).to.eql(0));",
-                  "pm.test(\"Nothing was deleted on idempotent run\", () => {",
-                  "  pm.expect(body.usersDeleted).to.eql(0);",
-                  "  pm.expect(body.ordersDeleted).to.eql(0);",
+                  "pm.test(\"Reload read the source tables\", () => {",
+                  "  pm.expect(body.usersRead).to.be.at.least(2);",
+                  "  pm.expect(body.ordersRead).to.be.at.least(4);",
                   "});"
                 ]
               }
@@ -683,13 +680,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"Users updated, not duplicated\", () => {",
-                  "  pm.expect(body.usersInserted).to.eql(0);",
-                  "  pm.expect(body.usersUpdated).to.be.at.least(2);",
-                  "});",
-                  "pm.test(\"Orders updated, not duplicated\", () => {",
-                  "  pm.expect(body.ordersInserted).to.eql(0);",
-                  "  pm.expect(body.ordersUpdated).to.be.at.least(4);",
+                  "pm.test(\"Reload read the updated source tables\", () => {",
+                  "  pm.expect(body.usersRead).to.be.at.least(2);",
+                  "  pm.expect(body.ordersRead).to.be.at.least(4);",
                   "});"
                 ]
               }
@@ -788,9 +781,8 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test(\"All Oracle orders are managed in PostgreSQL\", () => pm.expect(body.targetManagedOrders).to.eql(body.sourceOrders));",
-                  "pm.test(\"All Oracle users are managed in PostgreSQL\", () => pm.expect(body.targetManagedUsers).to.eql(body.sourceUsers));",
-                  "pm.test(\"User counts include 2 PostgreSQL seeds\", () => pm.expect(body.targetUsers).to.be.at.least(body.sourceUsers + 2));"
+                  "pm.test(\"All Oracle users are loaded into PostgreSQL\", () => pm.expect(body.targetUsers).to.be.at.least(body.sourceUsers));",
+                  "pm.test(\"All Oracle orders are loaded into PostgreSQL\", () => pm.expect(body.targetOrders).to.be.at.least(body.sourceOrders));"
                 ]
               }
             }

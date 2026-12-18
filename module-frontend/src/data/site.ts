@@ -30,9 +30,9 @@ export const HERO_STATS: readonly HeroStat[] = [
     detail: 'порты 8081–8084',
   },
   {
-    value: 2,
-    label: 'режима переноса',
-    detail: 'initial-load / mirror',
+    value: 1,
+    label: 'режим переноса',
+    detail: 'initial-load · barge starter',
   },
   {
     value: 5000,

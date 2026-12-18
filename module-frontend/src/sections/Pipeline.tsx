@@ -30,7 +30,7 @@ export function Pipeline() {
                 Пайплайн initial-load
               </h2>
               <p className="mt-4 max-w-[62ch] text-[15px] leading-7 text-muted sm:text-base">
-                Десять фаз от плана таблиц до validation gate. Схема должна быть
+                Девять фаз от плана таблиц до validation gate. Схема должна быть
                 готова заранее — её создаёт{' '}
                 <code className="font-mono text-[0.9em] text-text/90">
                   module-postgres
@@ -52,7 +52,7 @@ export function Pipeline() {
                 className="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-text"
                 href="#modes"
               >
-                сравнить с mirror →
+                о режиме →
               </a>
             </div>
           </div>
@@ -66,8 +66,8 @@ export function Pipeline() {
             <div className="order-2 min-w-0 xl:order-1 xl:col-span-7">
               <PipelineStepper snapshot={simulation.snapshot} />
               <p className="mt-4 pl-10 font-mono text-micro leading-relaxed text-muted/70">
-                Все сниппеты взяты из реальных файлов module-migration;
-                симуляция не запускает API и не меняет БД.
+                Сниппеты взяты из barge-spring-boot-starter и файлов
+                module-migration; симуляция не запускает API и не меняет БД.
               </p>
             </div>
           </div>

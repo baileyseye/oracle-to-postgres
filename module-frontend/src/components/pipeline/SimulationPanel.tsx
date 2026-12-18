@@ -9,7 +9,6 @@ import {
   Timer,
 } from 'lucide-react';
 import { DEMO_TABLES } from '../../data/simulation';
-import { useMigrationMode } from '../../hooks/useMigrationMode';
 import type { MigrationSimulationController } from '../../hooks/useMigrationSimulation';
 import { useLiveMode } from '../../hooks/useLiveMode';
 import { cn } from '../../lib/cn';
@@ -119,7 +118,6 @@ export function SimulationPanel({
     restart,
     setSpeed,
   } = simulation;
-  const { mode } = useMigrationMode();
   const { mode: runtimeMode } = useLiveMode();
   const consoleRef = useRef<HTMLDivElement>(null);
 
@@ -195,13 +193,6 @@ export function SimulationPanel({
             демо-симуляция фаз реального API
           </span>
         </div>
-
-        {mode === 'mirror' ? (
-          <p className="mt-3 rounded-md border border-warn/20 bg-warn/5 px-3 py-2 text-micro leading-relaxed text-warn/85">
-            В разделе режимов выбран mirror. Эта симуляция фиксирована на
-            initial-load — режиме по умолчанию.
-          </p>
-        ) : null}
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-md border border-line bg-bg/30 px-2.5 py-2">
@@ -307,7 +298,7 @@ export function SimulationPanel({
                 VALIDATION PASSED
               </p>
               <p className="mt-0.5 text-micro leading-relaxed text-muted/80">
-                Counts, агрегаты, nulls, orphan-FK и sequences совпали. Target
+                Counts, агрегаты, SHA-256 checksums и sequences совпали. Target
                 готов к cutover.
               </p>
             </div>

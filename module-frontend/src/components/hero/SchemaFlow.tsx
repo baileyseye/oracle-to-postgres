@@ -117,10 +117,10 @@ function TargetCard() {
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="truncate font-mono text-micro text-text/85">
-              migration_entity_map
+              migration_job
             </dt>
             <dd className="shrink-0 font-mono text-micro text-muted/80">
-              mapping
+              audit
             </dd>
           </div>
         </dl>

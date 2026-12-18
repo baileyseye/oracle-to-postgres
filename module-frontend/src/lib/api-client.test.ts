@@ -33,10 +33,8 @@ describe('api-client', () => {
       jsonResponse({
         sourceUsers: 2,
         targetUsers: 2,
-        targetManagedUsers: 2,
         sourceOrders: 4,
         targetOrders: 4,
-        targetManagedOrders: 4,
       }),
     );
     vi.stubGlobal('fetch', fetchMock);

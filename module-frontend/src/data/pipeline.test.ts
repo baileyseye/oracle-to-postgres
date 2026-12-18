@@ -14,7 +14,6 @@ const EXPECTED_PHASES = [
   'orders',
   'generic',
   'restart-sequences',
-  'populate-mapping',
   'post-load',
   'validation',
 ];
@@ -35,12 +34,6 @@ describe('pipeline data', () => {
       expect(step.details.length).toBeGreaterThan(0);
       expect(step.note.length).toBeGreaterThan(0);
     }
-  });
-
-  it('marks only populate-mapping as optional', () => {
-    expect(
-      PIPELINE_STEPS.filter((step) => step.optional).map((step) => step.id),
-    ).toEqual(['populate-mapping']);
   });
 
   it('covers every phase in the simulation in order', () => {

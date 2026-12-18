@@ -1,20 +1,19 @@
 import { useCallback, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { ARCHITECTURE_NODES } from '../data/architecture';
-import { useLiveMode } from '../hooks/useLiveMode';
-import { useMigrationMode } from '../hooks/useMigrationMode';
-import { cn } from '../lib/cn';
 import {
-  getMigrationModeOption,
-  getSchemaOwnerOption,
-} from '../lib/architecture';
+  ARCHITECTURE_NODES,
+  INITIAL_LOAD_ROUTE,
+  INITIAL_LOAD_ROUTE_DETAIL,
+} from '../data/architecture';
+import { useLiveMode } from '../hooks/useLiveMode';
+import { cn } from '../lib/cn';
+import { getSchemaOwnerOption } from '../lib/architecture';
 import type {
   ArchitectureNodeId,
   SchemaOwnerId,
 } from '../types/architecture';
 import { ArchitectureDiagram } from '../components/architecture/ArchitectureDiagram';
 import { ArchitecturePanel } from '../components/architecture/ArchitecturePanel';
-import { MigrationModeSwitch } from '../components/architecture/MigrationModeSwitch';
 import { SchemaOwnerSwitch } from '../components/architecture/SchemaOwnerSwitch';
 import { Reveal } from '../components/ui/Reveal';
 import { Container } from '../components/ui/Container';
@@ -27,9 +26,7 @@ export function Architecture() {
     useState<ArchitectureNodeId>(DEFAULT_NODE);
   const [schemaOwner, setSchemaOwner] =
     useState<SchemaOwnerId>('public');
-  const { mode } = useMigrationMode();
   const { mode: runtimeMode, healthSummary } = useLiveMode();
-  const modeOption = getMigrationModeOption(mode);
   const schemaOption = getSchemaOwnerOption(schemaOwner);
   const reduceMotion = useReducedMotion();
 
@@ -78,7 +75,7 @@ export function Architecture() {
                 <code className="font-mono text-[0.9em] text-text/90">
                   module-migration
                 </code>{' '}
-                всегда запускается после и только загружает данные.
+                всегда запускается после и только загружает данные через barge starter.
               </p>
             </div>
             <div className="w-full lg:max-w-[400px]">
@@ -86,9 +83,6 @@ export function Architecture() {
                 onChange={setSchemaOwner}
                 value={schemaOwner}
               />
-              <div className="mt-2">
-                <MigrationModeSwitch label="данные" />
-              </div>
               <div
                 aria-atomic="true"
                 aria-live="polite"
@@ -102,10 +96,12 @@ export function Architecture() {
                 </p>
                 <p className="mt-1 flex items-start gap-2 text-text/85">
                   <span className="shrink-0 text-muted/70">2 · данные</span>{' '}
-                  <span className="break-words">{modeOption.route}</span>
+                  <span className="break-words">{INITIAL_LOAD_ROUTE}</span>
                 </p>
                 <p className="mt-1.5 text-muted/75">{schemaOption.detail}</p>
-                <p className="mt-0.5 text-muted/75">{modeOption.routeDetail}</p>
+                <p className="mt-0.5 text-muted/75">
+                  {INITIAL_LOAD_ROUTE_DETAIL}
+                </p>
               </div>
             </div>
           </div>
@@ -127,7 +123,7 @@ export function Architecture() {
                       aria-hidden="true"
                       className="status-led text-electric"
                     />
-                    {mode} · {schemaOwner}
+                    initial-load · {schemaOwner}
                   </span>
                   {runtimeMode === 'live' ? (
                     <span

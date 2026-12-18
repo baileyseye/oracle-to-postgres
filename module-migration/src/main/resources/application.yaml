@@ -16,18 +16,13 @@ spring:
       connection-test-query: SELECT 1 FROM DUAL
 
 migration:
-  mode: ${MIGRATION_MODE:initial-load}  # альтернатива: mirror — зеркальная синхронизация без даунтайма
   schema:
     validation:
       fail-on-warnings: false
       compare-check-constraints: true
-  initial-load:
-    # Доп. шаг поверх barge starter: заполнить migration_entity_map для последующего mirror.
-    populate-mapping: ${MIGRATION_INITIAL_LOAD_POPULATE_MAPPING:false}
   source:
     schema: ${SOURCE_ORACLE_SCHEMA:}
     row-limit: 100
-    chunk-size: 5000
     fetch-size: 1000
     excluded-tables:
       - DATABASECHANGELOG

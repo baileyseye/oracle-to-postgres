@@ -12,38 +12,35 @@ import { BackgroundDecor } from './components/layout/BackgroundDecor';
 import { Footer } from './components/layout/Footer';
 import { Navbar } from './components/layout/Navbar';
 import { LiveFallbackNotice } from './components/live/LiveFallbackNotice';
-import { MigrationModeProvider } from './hooks/useMigrationMode';
 import { LiveModeProvider } from './hooks/useLiveMode';
 
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <MigrationModeProvider>
-        <LiveModeProvider>
-          <div className="relative min-h-screen">
-            <a className="skip-link" href="#main">
-              Перейти к содержанию
-            </a>
-            <BackgroundDecor />
-            <div className="relative z-10">
-              <Navbar />
-              <LiveFallbackNotice />
-              <main id="main">
-                <Hero />
-                <Why />
-                <Architecture />
-                <Pipeline />
-                <Modes />
-                <Types />
-                <Api />
-                <Start />
-              </main>
-              <Footer />
-              <BackToTop />
-            </div>
+      <LiveModeProvider>
+        <div className="relative min-h-screen">
+          <a className="skip-link" href="#main">
+            Перейти к содержанию
+          </a>
+          <BackgroundDecor />
+          <div className="relative z-10">
+            <Navbar />
+            <LiveFallbackNotice />
+            <main id="main">
+              <Hero />
+              <Why />
+              <Architecture />
+              <Pipeline />
+              <Modes />
+              <Types />
+              <Api />
+              <Start />
+            </main>
+            <Footer />
+            <BackToTop />
           </div>
-        </LiveModeProvider>
-      </MigrationModeProvider>
+        </div>
+      </LiveModeProvider>
     </MotionConfig>
   );
 }

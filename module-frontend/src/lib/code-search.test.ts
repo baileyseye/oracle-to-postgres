@@ -4,18 +4,18 @@ import { searchCode } from './code-search';
 
 describe('searchCode', () => {
   it('finds a file by class name', () => {
-    const results = searchCode(CODE_MODULES, 'PostgresChunkGateway');
+    const results = searchCode(CODE_MODULES, 'PostgresTargetGateway');
 
     expect(results.map((result) => result.file.name)).toContain(
-      'PostgresChunkGateway.java',
+      'PostgresTargetGateway.java',
     );
   });
 
   it('searches inside snippet code, not only metadata', () => {
-    const results = searchCode(CODE_MODULES, 'markSeenUserMappings');
+    const results = searchCode(CODE_MODULES, 'requireTable');
 
     expect(results.map((result) => result.file.name)).toContain(
-      'PostgresChunkGateway.java',
+      'PostgresTargetGateway.java',
     );
   });
 

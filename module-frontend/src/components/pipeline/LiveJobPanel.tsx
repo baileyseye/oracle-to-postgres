@@ -227,10 +227,8 @@ export function LiveJobPanel() {
                   report · {jobData.report.mode}
                 </p>
                 <p className="mt-1 text-micro leading-relaxed text-muted/75">
-                  users: {jobData.report.usersInserted} inserted,{' '}
-                  {jobData.report.usersUpdated} updated; orders:{' '}
-                  {jobData.report.ordersInserted} inserted,{' '}
-                  {jobData.report.ordersUpdated} updated.
+                  users: {jobData.report.usersInserted} inserted; orders:{' '}
+                  {jobData.report.ordersInserted} inserted.
                   {jobData.report.validation
                     ? ` validation ${jobData.report.validation.valid ? 'passed' : 'failed'}.`
                     : ' validation не запускалась.'}

@@ -51,7 +51,7 @@ export function Hero() {
               <span aria-hidden="true" className="status-led text-ok" />
               <span className="text-text/85">initial-load</span>
               <span aria-hidden="true" className="h-3 w-px bg-line" />
-              <span>режим по умолчанию</span>
+              <span>barge-spring-boot-starter</span>
             </div>
             <h1
               aria-label="Oracle → PostgreSQL"
@@ -69,11 +69,12 @@ export function Hero() {
           <div className="mt-9 grid gap-12 lg:mt-12 lg:grid-cols-12 lg:gap-10 2xl:gap-14">
             <motion.div className="lg:col-span-6 lg:pr-6" variants={HERO_ITEM}>
               <p className="max-w-[58ch] text-[15px] leading-7 text-muted sm:text-base">
-                <InlineCode>initial-load</InlineCode> — режим по умолчанию:
-                остановка окружения, <InlineCode>COPY</InlineCode> с сохранением
-                source id и отдельный коммит на каждый чанк. Нужен перенос без
-                простоя — <InlineCode>mirror</InlineCode>: keyset-страницы,
-                staging и upsert через <InlineCode>migration_entity_map</InlineCode>.
+                <InlineCode>initial-load</InlineCode> на базе{' '}
+                <InlineCode>barge-spring-boot-starter</InlineCode>: остановка
+                писателей Oracle, strict-план таблиц и типов,{' '}
+                <InlineCode>COPY</InlineCode> с сохранением source id, отдельный
+                коммит на чанк и validation gate с агрегатами, SHA-256
+                checksums и sequences.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">

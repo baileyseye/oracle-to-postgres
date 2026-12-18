@@ -426,44 +426,6 @@ ALTER TABLE IF EXISTS "public"."users" DROP CONSTRAINT IF EXISTS "uk_users_email
     }
   }`,
   },
-  populateMapping: {
-    id: 'pipeline-populateMapping',
-    fileName: 'InitialLoadMigrationService.java',
-    filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
-    ),
-    language: 'java',
-    startLine: 357,
-    endLine: 382,
-    code: String.raw`    private void populateMapping() {
-        String usersTable = qualifiedTable(USERS_TABLE);
-        String ordersTable = qualifiedTable(ORDERS_TABLE);
-        String mappingTable = qualifiedTable(MAPPING_TABLE);
-
-        try {
-            targetTransactionTemplate.executeWithoutResult(status -> {
-                if (bargeProperties.isTruncateBeforeLoad()) {
-                    targetJdbcTemplate.update("DELETE FROM " + mappingTable);
-                }
-
-                targetJdbcTemplate.update(
-                    "INSERT INTO " + mappingTable
-                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
-                        + " SELECT 'USER', id, id, username, NULL, CURRENT_TIMESTAMP FROM " + usersTable
-                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
-                targetJdbcTemplate.update(
-                    "INSERT INTO " + mappingTable
-                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
-                        + " SELECT 'ORDER', id, id, order_number, NULL, CURRENT_TIMESTAMP FROM " + ordersTable
-                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
-            });
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось заполнить migration_entity_map", exception);
-        }
-    }`,
-  },
   postLoad: {
     id: 'pipeline-postLoad',
     fileName: 'public-post-load.sql',

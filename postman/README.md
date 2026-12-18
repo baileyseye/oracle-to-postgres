@@ -21,8 +21,8 @@
    docker compose up -d --wait
    ```
 
-   После очистки БД приложения нужно запустить заново, чтобы Liquibase создал схемы,
-   включая `migration_entity_map`.
+   После очистки БД приложения нужно запустить заново, чтобы Liquibase создал
+   таблицы `users`, `orders`, `insurance_program_users`.
 
 ## Импорт
 
@@ -82,9 +82,9 @@ $env:TARGET_POSTGRES_SCHEMA='auto_migration'
 |---|---|
 | `0. Health` | все три приложения отвечают `UP` |
 | `1. Состояние до миграции` | seed-данные, метаданные Oracle, read-only API, 404 |
-| `2. Миграция и проверка` | перенос users/orders, пересчёт FK, managed-счётчики |
-| `3. Идемпотентность` | повторный запуск не создаёт дубликаты и ничего не удаляет |
-| `4. Обновление данных из Oracle` | изменения в Oracle доезжают до PostgreSQL |
+| `2. Миграция и проверка` | перенос users/orders, сохранение source id и FK, счётчики source/target |
+| `3. Идемпотентность` | повторный запуск приводит target к тем же counts |
+| `4. Обновление данных из Oracle` | повторная загрузка после изменений в Oracle обновляет PostgreSQL |
 | `5. Schema diff` | таблицы, колонки и индексы Oracle присутствуют в PostgreSQL |
 
 ## Ожидаемые значения для чистой БД
@@ -94,24 +94,22 @@ $env:TARGET_POSTGRES_SCHEMA='auto_migration'
 - Oracle: `users = 2`, `orders = 4`;
 - PostgreSQL: `users = 2` (`postgres_admin`, `postgres_reader`), `orders = 0`;
 - migration status:
-  `sourceUsers=2`, `targetUsers=2`, `targetManagedUsers=0`,
-  `sourceOrders=4`, `targetOrders=0`, `targetManagedOrders=0`.
+  `sourceUsers=2`, `targetUsers=2`,
+  `sourceOrders=4`, `targetOrders=0`.
 
-После миграции:
+После миграции (демо-конфиг: `barge.migration.truncate-before-load=true`):
 
-- в PostgreSQL появляются `oracle_admin`, `oracle_reader` с новыми id (`3`, `4`);
-- `orders = 4`, все заказы ссылаются на id `3` или `4`;
+- target очищается и в PostgreSQL появляются `oracle_admin`, `oracle_reader`
+  с сохранёнными source id `1` и `2`;
+- `orders = 4`, `user_id` заказов ссылаются на id `1` или `2`;
 - migration status:
-  `targetUsers=4` (2 seed + 2 перенесённых),
-  `targetManagedUsers=2`,
-  `targetOrders=4`, `targetManagedOrders=4`;
-- `migration_entity_map` содержит 2 записи `USER` и 4 записи `ORDER`.
+  `targetUsers=2`, `targetOrders=4` (совпадает с Oracle);
+- audit job лежит в `migration_job` и `migration_job_table`.
 
 Повторный запуск:
 
-- `usersInserted = 0`, `ordersInserted = 0`, `usersDeleted = 0`, `ordersDeleted = 0`;
-- `usersUpdated = 2`, `ordersUpdated = 4`;
-- количество строк и target id не меняются.
+- с `truncate-before-load=true` target снова очищается и перезагружается из Oracle;
+- итоговые counts и source id остаются прежними, дубликатов нет.
 
 ## Schema diff
 
@@ -135,19 +133,6 @@ $env:TARGET_POSTGRES_SCHEMA='auto_migration'
 unique/индексы и CHECK-constraints. Имена constraints и индексов не сравниваются.
 `infos` может быть больше нуля: например, диалектное CHECK-выражение Oracle и PostgreSQL
 требует ручного review, но не блокирует validation.
-
-## Зеркальная семантика
-
-Мигратор хранит соответствие `source_id → target_id` в `migration_entity_map`, поэтому:
-
-- смена `username` или `order_number` в Oracle обновляет ту же строку PostgreSQL,
-  а не создаёт новую;
-- удаление строки в Oracle удаляет соответствующую строку в PostgreSQL;
-- нативные строки PostgreSQL (`postgres_admin`, `postgres_reader`) не имеют записи
-  в карте и сохраняются.
-
-Зеркалится только множество строк, которыми управляет мигратор. Полное стирание
-нативных строк приёмника не выполняется намеренно.
 
 ## Read-only эндпоинт `/rows`
 

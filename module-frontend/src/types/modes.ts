@@ -1,17 +1,9 @@
-import type { MigrationModeId } from './migration-api';
-
 export interface ModeCard {
-  readonly id: MigrationModeId;
+  readonly id: string;
   readonly title: string;
   readonly badge: string;
   readonly summary: string;
   readonly facts: readonly string[];
-}
-
-export interface ModeComparisonRow {
-  readonly criterion: string;
-  readonly initialLoad: string;
-  readonly mirror: string;
 }
 
 export type StrategyStatus = 'implemented' | 'supported' | 'external';

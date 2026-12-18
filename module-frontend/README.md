@@ -5,7 +5,7 @@ LIVE-панелью управления реальными Spring Boot моду
 содержит команды для сценариев `public` и `auto_migration` в bash и PowerShell.
 
 Проект не входит в Gradle build: это отдельное npm-приложение. Java-модули,
-`docker-compose`, Liquibase- и KODA-файлы не изменяются.
+`docker-compose`, Liquibase-файлы и правила проекта не изменяются.
 
 ## Стек
 

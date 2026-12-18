@@ -8,7 +8,6 @@ export type PipelinePhaseId =
   | 'orders'
   | 'generic'
   | 'restart-sequences'
-  | 'populate-mapping'
   | 'post-load'
   | 'validation';
 

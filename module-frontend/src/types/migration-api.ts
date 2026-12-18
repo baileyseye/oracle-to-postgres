@@ -3,8 +3,7 @@
  * LocalDateTime сериализуется Jackson в ISO-строку.
  */
 
-export type MigrationModeName = 'MIRROR' | 'INITIAL_LOAD';
-export type MigrationModeId = 'initial-load' | 'mirror';
+export type MigrationModeName = 'INITIAL_LOAD';
 
 export type MigrationJobStatus =
   | 'RUNNING'
@@ -43,12 +42,8 @@ export interface MigrationReport {
   finishedAt: string;
   usersRead: number;
   usersInserted: number;
-  usersUpdated: number;
-  usersDeleted: number;
   ordersRead: number;
   ordersInserted: number;
-  ordersUpdated: number;
-  ordersDeleted: number;
   tables: TableLoadResult[];
 }
 
@@ -73,10 +68,8 @@ export interface TableLoadResult {
 export interface MigrationStatus {
   sourceUsers: number;
   targetUsers: number;
-  targetManagedUsers: number;
   sourceOrders: number;
   targetOrders: number;
-  targetManagedOrders: number;
 }
 
 export type SchemaIssueSeverity = 'ERROR' | 'WARNING' | 'INFO';

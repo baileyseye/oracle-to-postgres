@@ -31,15 +31,13 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Первичная загрузка Oracle → PostgreSQL через {@code barge-spring-boot-starter}.
  * <br>
  * Планирование, чтение чанками, COPY, ретраи, guard источника, validation,
  * sequences, аудит и advisory lock обслуживаются стартером. Этот сервис
- * адаптирует его отчёт и job-снимки к контракту REST API модуля
- * и дополняет загрузку заполнением {@code migration_entity_map}.
+ * адаптирует его отчёт и job-снимки к контракту REST API модуля.
  */
 @Slf4j
 @Service
@@ -47,33 +45,25 @@ public class InitialLoadMigrationService {
 
     private static final String USERS_TABLE = "users";
     private static final String ORDERS_TABLE = "orders";
-    private static final String MAPPING_TABLE = "migration_entity_map";
 
     private final MigrationRunner migrationRunner;
     private final MigrationAuditRepository auditRepository;
     private final BargeMigrationProperties bargeProperties;
-    private final InitialLoadProperties initialLoadProperties;
     private final MigrationTargetProperties targetProperties;
     private final JdbcTemplate targetJdbcTemplate;
-    private final TransactionTemplate targetTransactionTemplate;
 
     private final AtomicReference<String> activeJobId = new AtomicReference<>();
 
     public InitialLoadMigrationService(MigrationRunner migrationRunner,
                                        MigrationAuditRepository auditRepository,
                                        BargeMigrationProperties bargeProperties,
-                                       InitialLoadProperties initialLoadProperties,
                                        MigrationTargetProperties targetProperties,
-                                       @Qualifier("targetJdbcTemplate") JdbcTemplate targetJdbcTemplate,
-                                       @Qualifier("targetTransactionTemplate")
-                                       TransactionTemplate targetTransactionTemplate) {
+                                       @Qualifier("targetJdbcTemplate") JdbcTemplate targetJdbcTemplate) {
         this.migrationRunner = migrationRunner;
         this.auditRepository = auditRepository;
         this.bargeProperties = bargeProperties;
-        this.initialLoadProperties = initialLoadProperties;
         this.targetProperties = targetProperties;
         this.targetJdbcTemplate = targetJdbcTemplate;
-        this.targetTransactionTemplate = targetTransactionTemplate;
     }
 
     /**
@@ -82,11 +72,6 @@ public class InitialLoadMigrationService {
     public MigrationReport migrateAll() {
         try {
             io.github.baileyseye.migration.core.model.MigrationReport report = migrationRunner.runAll();
-
-            if (initialLoadProperties.isPopulateMapping()) {
-                populateMapping();
-            }
-
             return toMigrationReport(report);
         } catch (io.github.baileyseye.migration.core.exception.MigrationValidationException exception) {
             throw new MigrationValidationException(exception.getMessage(), validationFailureReport(exception));
@@ -191,7 +176,7 @@ public class InitialLoadMigrationService {
             : null;
 
         return MigrationReport.builder()
-            .mode(MigrationMode.INITIAL_LOAD.name())
+            .mode("INITIAL_LOAD")
             .sourceScn(audit == null ? null : audit.sourceScn())
             .sourceIdle(expectedSourceIdle())
             .validation(validation)
@@ -218,7 +203,7 @@ public class InitialLoadMigrationService {
         LocalDateTime now = LocalDateTime.now();
 
         return MigrationReport.builder()
-            .mode(MigrationMode.INITIAL_LOAD.name())
+            .mode("INITIAL_LOAD")
             .validation(new MigrationValidationReport(
                 checks.stream().allMatch(ValidationCheck::passed), checks))
             .startedAt(now)
@@ -253,7 +238,7 @@ public class InitialLoadMigrationService {
 
         return new MigrationJobResponse(
             snapshot.jobId(),
-            MigrationMode.INITIAL_LOAD.name(),
+            "INITIAL_LOAD",
             snapshot.status().name(),
             snapshot.phase(),
             snapshot.currentTable() != null ? snapshot.currentTable() : snapshot.requestedTable(),
@@ -298,7 +283,7 @@ public class InitialLoadMigrationService {
             : new MigrationValidationReport(validated, validationChecks(validated, validationSummary));
 
         return MigrationReport.builder()
-            .mode(MigrationMode.INITIAL_LOAD.name())
+            .mode("INITIAL_LOAD")
             .sourceScn(sourceScn)
             .sourceIdle(expectedSourceIdle())
             .validation(validation)
@@ -352,33 +337,6 @@ public class InitialLoadMigrationService {
         BargeMigrationProperties.SourceGuard guard = bargeProperties.getSourceGuard();
 
         return guard.isEnabled() && guard.isRequireIdle() ? Boolean.TRUE : null;
-    }
-
-    private void populateMapping() {
-        String usersTable = qualifiedTable(USERS_TABLE);
-        String ordersTable = qualifiedTable(ORDERS_TABLE);
-        String mappingTable = qualifiedTable(MAPPING_TABLE);
-
-        try {
-            targetTransactionTemplate.executeWithoutResult(status -> {
-                if (bargeProperties.isTruncateBeforeLoad()) {
-                    targetJdbcTemplate.update("DELETE FROM " + mappingTable);
-                }
-
-                targetJdbcTemplate.update(
-                    "INSERT INTO " + mappingTable
-                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
-                        + " SELECT 'USER', id, id, username, NULL, CURRENT_TIMESTAMP FROM " + usersTable
-                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
-                targetJdbcTemplate.update(
-                    "INSERT INTO " + mappingTable
-                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
-                        + " SELECT 'ORDER', id, id, order_number, NULL, CURRENT_TIMESTAMP FROM " + ordersTable
-                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
-            });
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось заполнить migration_entity_map", exception);
-        }
     }
 
     private RuntimeException translate(RuntimeException exception) {

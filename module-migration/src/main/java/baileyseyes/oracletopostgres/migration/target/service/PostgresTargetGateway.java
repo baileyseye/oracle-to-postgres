@@ -1,13 +1,11 @@
 package baileyseyes.oracletopostgres.migration.target.service;
 
-import baileyseyes.oracletopostgres.migration.common.exception.MigrationConflictException;
 import baileyseyes.oracletopostgres.migration.common.exception.TargetAccessException;
 import baileyseyes.oracletopostgres.migration.common.support.CheckConstraintMetadata;
 import baileyseyes.oracletopostgres.migration.common.support.ColumnMetadata;
 import baileyseyes.oracletopostgres.migration.common.support.ForeignKeyMetadata;
 import baileyseyes.oracletopostgres.migration.common.support.IndexMetadata;
 import baileyseyes.oracletopostgres.migration.common.support.JdbcTableMetadataReader;
-import baileyseyes.oracletopostgres.migration.common.support.MigrationEntity;
 import baileyseyes.oracletopostgres.migration.common.support.PrimaryKeyMetadata;
 import baileyseyes.oracletopostgres.migration.target.config.MigrationTargetProperties;
 import java.sql.Connection;
@@ -34,8 +32,6 @@ public class PostgresTargetGateway {
 
     private static final String USERS_TABLE = "users";
     private static final String ORDERS_TABLE = "orders";
-    private static final String MAPPING_TABLE = "migration_entity_map";
-    private static final long MIGRATION_LOCK_KEY = 7_346_287_123_456_789L;
 
     private final JdbcTemplate targetJdbcTemplate;
     private final DataSource targetDataSource;
@@ -160,83 +156,6 @@ public class PostgresTargetGateway {
             }
         } catch (DataAccessException exception) {
             throw new TargetAccessException("Не удалось проверить наличие таблицы '" + table + "' в PostgreSQL", exception);
-        }
-    }
-
-    /**
-     * Проверяет наличие служебной таблицы соответствий source id → target id
-     * и колонки {@code last_seen_run}, без которой невозможен поиск stale-строк в БД.
-     */
-    public void requireMappingTable() {
-        requireTable(MAPPING_TABLE);
-
-        String schema = properties.getSchema();
-        String schemaFilter = schema == null || schema.isBlank() ? null : schema;
-
-        try {
-            Integer count = targetJdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM information_schema.columns"
-                    + " WHERE table_schema = COALESCE(?, current_schema())"
-                    + " AND table_name = ? AND column_name = 'last_seen_run'",
-                Integer.class, schemaFilter, MAPPING_TABLE);
-
-            if (count == null || count == 0) {
-                throw new TargetAccessException("В таблице migration_entity_map отсутствует колонка last_seen_run. "
-                    + "Примените Liquibase module-postgres или POST /api/v1/schema-migration/apply.");
-            }
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось проверить структуру migration_entity_map", exception);
-        }
-    }
-
-    /**
-     * Возвращает идентификатор текущего запуска.
-     * <br>
-     * Используется XID транзакции PostgreSQL: он уникален, не зависит от часов
-     * и не требует отдельной sequence или полного скана карты соответствий.
-     */
-    public long currentRunId() {
-        try {
-            Long runId = targetJdbcTemplate.queryForObject("SELECT txid_current()", Long.class);
-
-            if (runId == null) {
-                throw new TargetAccessException("PostgreSQL не вернул идентификатор транзакции миграции");
-            }
-
-            return runId;
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось получить идентификатор запуска миграции", exception);
-        }
-    }
-
-    /**
-     * Берёт транзакционную advisory-блокировку, чтобы два запуска миграции
-     * не перетирали {@code last_seen_run} друг друга.
-     */
-    public void acquireRunLock() {
-        try {
-            Boolean locked = targetJdbcTemplate.queryForObject(
-                "SELECT pg_try_advisory_xact_lock(?)", Boolean.class, MIGRATION_LOCK_KEY);
-
-            if (!Boolean.TRUE.equals(locked)) {
-                throw new MigrationConflictException("Уже выполняется другой запуск миграции");
-            }
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось получить блокировку запуска миграции", exception);
-        }
-    }
-
-    /**
-     * Считает количество управляемых миграцией строк указанного типа.
-     */
-    public long countMappings(MigrationEntity entity) {
-        String sql = "SELECT COUNT(*) FROM " + qualifiedTable(MAPPING_TABLE) + " WHERE entity_type = ?";
-
-        try {
-            Long count = targetJdbcTemplate.queryForObject(sql, Long.class, entity.name());
-            return count == null ? 0 : count;
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось посчитать соответствия сущностей '" + entity + "'", exception);
         }
     }
 

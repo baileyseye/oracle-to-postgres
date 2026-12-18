@@ -4,7 +4,6 @@ import {
   Server,
   Table2,
 } from 'lucide-react';
-import { useMigrationMode } from '../../hooks/useMigrationMode';
 import { useLiveMode } from '../../hooks/useLiveMode';
 import { NODE_HEALTH_SERVICE } from '../../data/live';
 import { isArchitectureNodeActive } from '../../lib/architecture';
@@ -64,10 +63,8 @@ export function ArchitecturePanel({
   node,
   schemaOwner,
 }: ArchitecturePanelProps) {
-  const { mode } = useMigrationMode();
   const { mode: runtimeMode, health } = useLiveMode();
   const accent = ACCENT_COLOR[node.accent];
-  const modeNote = node.modeNotes?.[mode];
   const serviceId = NODE_HEALTH_SERVICE[node.id];
   const serviceHealth =
     runtimeMode === 'live' && serviceId ? health[serviceId] : null;
@@ -76,7 +73,7 @@ export function ArchitecturePanel({
     ? 'не участвует'
     : node.id === 'postgres-db'
       ? schemaOwner
-      : node.modeBadges?.[mode];
+      : undefined;
 
   const schemaNote =
     disabled && node.id === 'module-postgres'
@@ -188,17 +185,6 @@ export function ArchitecturePanel({
           <div className="mt-4 flex items-center justify-between gap-3 rounded-md border border-line bg-bg/35 px-3 py-2 font-mono text-caption">
             <span className="text-muted/80">API</span>
             <span className="truncate text-text/90">{node.apiPrefix}</span>
-          </div>
-        ) : null}
-
-        {modeNote ? (
-          <div className="mt-4 rounded-md border border-line bg-surface/45 p-3">
-            <p className="font-mono text-micro text-muted/80">
-              в режиме {mode}
-            </p>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-text/80">
-              {modeNote}
-            </p>
           </div>
         ) : null}
 

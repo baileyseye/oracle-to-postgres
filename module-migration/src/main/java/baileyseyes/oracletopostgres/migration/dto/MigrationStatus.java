@@ -24,14 +24,9 @@ public class MigrationStatus {
     long sourceUsers;
 
     /**
-     * Общее количество пользователей в PostgreSQL, включая нативные строки приёмника.
+     * Количество пользователей в PostgreSQL.
      */
     long targetUsers;
-
-    /**
-     * Количество пользователей PostgreSQL, управляемых миграцией.
-     */
-    long targetManagedUsers;
 
     /**
      * Количество заказов в Oracle.
@@ -39,12 +34,7 @@ public class MigrationStatus {
     long sourceOrders;
 
     /**
-     * Общее количество заказов в PostgreSQL, включая нативные строки приёмника.
+     * Количество заказов в PostgreSQL.
      */
     long targetOrders;
-
-    /**
-     * Количество заказов PostgreSQL, управляемых миграцией.
-     */
-    long targetManagedOrders;
 }

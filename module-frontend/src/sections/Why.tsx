@@ -13,7 +13,6 @@ const STATUS_STYLE: Record<StrategyStatus, string> = {
 
 const ACCENT: Record<string, string> = {
   stop: 'from-oracle/80 via-oracle/20 to-transparent',
-  hybrid: 'from-magenta/70 via-magenta/20 to-transparent',
   cdc: 'from-electric/60 via-electric/15 to-transparent',
 };
 
@@ -28,9 +27,9 @@ export function Why() {
                 Зачем так
               </h2>
               <p className="mt-4 max-w-[62ch] text-[15px] leading-7 text-muted sm:text-base">
-                Три стратегии перехода и цена каждой. В репозитории реализованы
-                initial-load и mirror; CDC — внешняя альтернатива, а не
-                обещание проекта.
+                Две стратегии перехода и цена каждой. В репозитории реализован
+                initial-load через barge starter; CDC — внешняя альтернатива, а
+                не обещание проекта.
               </p>
             </div>
             <a
@@ -45,7 +44,7 @@ export function Why() {
         </Reveal>
 
         <Reveal delay={0.08}>
-          <div className="panel mt-10 grid overflow-hidden lg:grid-cols-3 lg:divide-x lg:divide-line">
+          <div className="panel mt-10 grid overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-line">
             {STRATEGY_CARDS.map((strategy) => (
               <article
                 className="relative flex flex-col border-b border-line p-5 last:border-b-0 sm:p-6 lg:border-b-0"
@@ -103,11 +102,10 @@ export function Why() {
               вывод
             </span>
             <p className="text-[12.5px] leading-relaxed text-muted/85">
-              <span className="text-text/85">initial-load — дефолт</span> не
-              потому, что он модный, а потому что он короче: один проход,
-              сохранённые source id, коммит на чанк и validation, которая
-              блокирует cutover при расхождении. mirror нужен, когда простой
-              недопустим; цена — mapping, stale и одна большая target-транзакция.
+              <span className="text-text/85">initial-load — единственный сценарий в репо</span>:
+              один проход COPY через barge starter, сохранённые source id, коммит
+              на чанк, source guard и validation, которая блокирует cutover при
+              расхождении.
             </p>
           </div>
         </Reveal>

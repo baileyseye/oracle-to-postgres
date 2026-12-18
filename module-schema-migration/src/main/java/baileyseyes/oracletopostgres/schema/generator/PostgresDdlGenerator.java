@@ -34,8 +34,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PostgresDdlGenerator {
 
-    private static final String MAPPING_TABLE = "migration_entity_map";
-
     private final PostgresTypeMapper typeMapper;
 
     public SchemaMigrationPlan generate(OracleSchema source, PostgresTargetSnapshot target) {
@@ -55,8 +53,6 @@ public class PostgresDdlGenerator {
                     + " START WITH " + Math.max(sequence.startWith(), 1)
                     + " INCREMENT BY " + sequence.incrementBy());
         }
-
-        addMappingTable(statements, targetSchema);
 
         for (OracleTable table : source.tables()) {
             String targetTable = table.name().toLowerCase(Locale.ROOT);
@@ -252,24 +248,6 @@ public class PostgresDdlGenerator {
                     + "." + quote(entry.getKey().toLowerCase(Locale.ROOT))
                     + " IS " + literal(entry.getValue()));
         }
-    }
-
-    private void addMappingTable(List<SchemaDdlStatement> statements, String schema) {
-        String sql = "CREATE TABLE IF NOT EXISTS " + quote(schema) + "." + quote(MAPPING_TABLE) + " (\n"
-            + "  entity_type VARCHAR(20) NOT NULL\n"
-            + "  ,source_id BIGINT NOT NULL\n"
-            + "  ,target_id BIGINT NOT NULL\n"
-            + "  ,source_key VARCHAR(255) NOT NULL\n"
-            + "  ,last_seen_run BIGINT\n"
-            + "  ,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\n"
-            + "  ,CONSTRAINT pk_migration_entity_map PRIMARY KEY (entity_type, source_id)\n"
-            + "  ,CONSTRAINT uk_migration_entity_map_target UNIQUE (entity_type, target_id)\n"
-            + "  ,CONSTRAINT ck_migration_entity_map_type CHECK (entity_type IN ('USER', 'ORDER'))\n"
-            + ")";
-        add(statements, "SERVICE_TABLE", "TABLE", MAPPING_TABLE, sql);
-        add(statements, "SERVICE_TABLE", "COLUMN", "last_seen_run",
-            "ALTER TABLE " + quote(schema) + "." + quote(MAPPING_TABLE)
-                + " ADD COLUMN IF NOT EXISTS last_seen_run BIGINT");
     }
 
     private boolean isSupportedCheck(String expression, List<String> warnings, String table) {

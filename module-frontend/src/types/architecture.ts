@@ -1,13 +1,10 @@
-import type { MigrationModeId } from './migration-api';
-
 export type ArchitectureNodeId =
   | 'oracle-db'
   | 'module-oracle'
   | 'module-migration'
   | 'module-schema-migration'
   | 'module-postgres'
-  | 'postgres-db'
-  | 'entity-map';
+  | 'postgres-db';
 
 export type ArchitectureNodeKind = 'database' | 'service' | 'table';
 export type ArchitectureAccent = 'oracle' | 'pg' | 'electric' | 'magenta';
@@ -33,8 +30,6 @@ export interface ArchitectureNode {
   readonly keyItems: readonly ArchitectureKeyItem[];
   readonly githubUrl: string;
   readonly accent: ArchitectureAccent;
-  readonly modeNotes?: Partial<Record<MigrationModeId, string>>;
-  readonly modeBadges?: Partial<Record<MigrationModeId, string>>;
   readonly activeForSchemaOwners?: readonly SchemaOwnerId[];
   readonly x: number;
   readonly y: number;
@@ -49,10 +44,8 @@ export interface ArchitectureEdge {
   readonly path: string;
   readonly variant: ArchitectureEdgeVariant;
   readonly label?: string;
-  readonly modeLabels?: Partial<Record<MigrationModeId, string>>;
   readonly labelX: number;
   readonly labelY: number;
-  readonly modes?: readonly MigrationModeId[];
   readonly schemaOwners?: readonly SchemaOwnerId[];
 }
 
@@ -63,12 +56,4 @@ export interface SchemaOwnerOption {
   readonly ownerModule: string;
   readonly schemaStep: string;
   readonly detail: string;
-}
-
-export interface MigrationModeOption {
-  readonly id: MigrationModeId;
-  readonly label: string;
-  readonly shortDescription: string;
-  readonly route: string;
-  readonly routeDetail: string;
 }

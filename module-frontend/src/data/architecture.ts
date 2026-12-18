@@ -2,7 +2,6 @@ import { githubBlobUrl, githubTreeUrl } from '../lib/github';
 import type {
   ArchitectureEdge,
   ArchitectureNode,
-  MigrationModeOption,
   SchemaOwnerOption,
 } from '../types/architecture';
 
@@ -30,10 +29,8 @@ const INITIAL_LOAD_SERVICE =
   'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java';
 const JOB_MANAGER =
   'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/MigrationJobManager.java';
-const USER_MIGRATION_SERVICE =
-  'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/UserMigrationService.java';
-const CHUNK_GATEWAY =
-  'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/PostgresChunkGateway.java';
+const POSTGRES_TARGET_GATEWAY =
+  'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/PostgresTargetGateway.java';
 
 const SCHEMA_CONTROLLER =
   'module-schema-migration/src/main/java/baileyseyes/oracletopostgres/schema/controller/SchemaMigrationController.java';
@@ -51,10 +48,6 @@ const ORACLE_ORDERS_TABLE =
 const ORACLE_INSURANCE_TABLE =
   'module-oracle/src/main/resources/db/changelog/ddl/202611/create-insurance-program-users-table.xml';
 
-const POSTGRES_ENTITY_MAP =
-  'module-postgres/src/main/resources/db/changelog/ddl/202611/create-migration-entity-map-table.xml';
-const POSTGRES_ENTITY_MAP_LAST_SEEN =
-  'module-postgres/src/main/resources/db/changelog/ddl/202611/add-migration-entity-map-last-seen-run.xml';
 const POSTGRES_USERS_TABLE =
   'module-postgres/src/main/resources/db/changelog/ddl/202611/create-users-table.xml';
 const POSTGRES_ORDERS_TABLE =
@@ -113,15 +106,6 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
       'module-oracle/src/main/resources/db/changelog',
     ),
     accent: 'oracle',
-    modeNotes: {
-      'initial-load':
-        'Проверка v$session и захват SCN выполняются до первого COPY. ' +
-        'Окружение обязано быть остановлено, иначе OracleSourceGuard вернёт 409; ' +
-        'изменение SCN во время загрузки тоже фатально.',
-      mirror:
-        'Зеркальный режим работает без остановки: строки читаются keyset-страницами, ' +
-        'а stale-строки удаляются по last_seen_run.',
-    },
     x: 24,
     y: 232,
     width: 196,
@@ -136,11 +120,10 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     port: '8083',
     apiPrefix: '/api/v1/migration',
     description:
-      'Читает Oracle через sourceJdbcTemplate и пишет в готовую PostgreSQL-схему ' +
-      'через targetJdbcTemplate. Пользовательские таблицы не создаёт: запускается после того, как ' +
-      'схему подготовил Liquibase или schema-мигратор; initial-load выполняет barge-spring-boot-starter, ' +
-      'он же создаёт audit-таблицы migration_job*.',
-    footer: 'маршрут данных',
+      'Initial-load выполняет barge-spring-boot-starter: strict-план, OracleSourceGuard, COPY, ' +
+      'retry, validation, sequences и audit-таблицы migration_job*. Модуль адаптирует его ' +
+      'отчёт и job-кэш к REST API. Пользовательские таблицы не создаёт.',
+    footer: 'barge starter · COPY',
     keyItemsLabel: 'Ключевые классы',
     keyItems: [
       { name: 'MigrationController', href: githubBlobUrl(MIGRATION_CONTROLLER) },
@@ -149,24 +132,13 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
         href: githubBlobUrl(INITIAL_LOAD_SERVICE),
       },
       { name: 'MigrationJobManager', href: githubBlobUrl(JOB_MANAGER) },
-      { name: 'UserMigrationService', href: githubBlobUrl(USER_MIGRATION_SERVICE) },
-      { name: 'PostgresChunkGateway', href: githubBlobUrl(CHUNK_GATEWAY) },
+      {
+        name: 'PostgresTargetGateway',
+        href: githubBlobUrl(POSTGRES_TARGET_GATEWAY),
+      },
     ],
     githubUrl: githubTreeUrl('module-migration'),
     accent: 'magenta',
-    modeNotes: {
-      'initial-load':
-        'barge starter строит strict-план, читает keyset/range чанками, пишет COPY в target, ' +
-        'сохраняет source id, ретраит transient-ошибки и коммитит каждый чанк отдельно. ' +
-        'Upsert, adoption и stale не используются.',
-      mirror:
-        'Читает keyset-страницы, загружает их в TEMP staging и применяет set-based ' +
-        'upsert/adoption/stale. Все записи target идут в одной транзакции.',
-    },
-    modeBadges: {
-      'initial-load': 'COPY',
-      mirror: 'staging',
-    },
     x: 330,
     y: 160,
     width: 240,
@@ -210,8 +182,8 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     apiPrefix: '/api/v1/postgres',
     description:
       'TARGET-приложение: CRUD над схемой public. Liquibase этого модуля создаёт ' +
-      'users, orders, insurance_program_users и migration_entity_map; ddl-auto ' +
-      'остаётся validate. При выборе auto_migration модуль не участвует.',
+      'users, orders и insurance_program_users; ddl-auto остаётся validate. ' +
+      'При выборе auto_migration модуль не участвует.',
     footer: 'public · Liquibase',
     keyItemsLabel: 'Ключевые классы и файлы',
     keyItems: [
@@ -225,10 +197,6 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
       },
       { name: 'UserService', href: githubBlobUrl(POSTGRES_USER_SERVICE) },
       { name: 'OrderService', href: githubBlobUrl(POSTGRES_ORDER_SERVICE) },
-      {
-        name: 'create-migration-entity-map-table.xml',
-        href: githubBlobUrl(POSTGRES_ENTITY_MAP),
-      },
     ],
     githubUrl: githubTreeUrl('module-postgres'),
     accent: 'pg',
@@ -258,71 +226,15 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
         name: 'insurance_program_users',
         href: githubBlobUrl(POSTGRES_INSURANCE_TABLE),
       },
-      {
-        name: 'migration_entity_map',
-        href: githubBlobUrl(POSTGRES_ENTITY_MAP),
-      },
     ],
     githubUrl: githubTreeUrl(
       'module-postgres/src/main/resources/db/changelog',
     ),
     accent: 'pg',
-    modeNotes: {
-      'initial-load':
-        'Target должен быть пуст перед первым запуском либо очищен через ' +
-        'truncate-before-load=true. Повтор после падения продолжается с MAX(pk) при resume-enabled=true.',
-      mirror:
-        'Target-таблицы уже готовы; upsert обновляет управляемые строки, ' +
-        'adoption находит существующие по source_key.',
-    },
     x: 680,
     y: 232,
     width: 196,
     height: 134,
-  },
-  {
-    id: 'entity-map',
-    kind: 'table',
-    title: 'migration_entity_map',
-    subtitle: 'source_id → target_id',
-    role: 'служебная таблица',
-    description:
-      'Служебная карта зеркала: entity_type, source_id, target_id, source_key, ' +
-      'last_seen_run, updated_at. PK — (entity_type, source_id), уникальность — ' +
-      '(entity_type, target_id). Для public её создаёт Liquibase, для ' +
-      'auto_migration — schema-мигратор.',
-    footer: 'карта зеркала',
-    keyItemsLabel: 'Файлы и классы',
-    keyItems: [
-      {
-        name: 'create-migration-entity-map-table.xml',
-        href: githubBlobUrl(POSTGRES_ENTITY_MAP),
-      },
-      {
-        name: 'add-migration-entity-map-last-seen-run.xml',
-        href: githubBlobUrl(POSTGRES_ENTITY_MAP_LAST_SEEN),
-      },
-      { name: 'PostgresChunkGateway', href: githubBlobUrl(CHUNK_GATEWAY) },
-      { name: 'PostgresDdlGenerator', href: githubBlobUrl(DDL_GENERATOR) },
-    ],
-    githubUrl: githubBlobUrl(POSTGRES_ENTITY_MAP),
-    accent: 'magenta',
-    modeNotes: {
-      'initial-load':
-        'Нужна только при populate-mapping=true: source id сохраняются, поэтому ' +
-        'карта заполняется как source_id = target_id.',
-      mirror:
-        'Обязательна: хранит соответствие source_id → target_id, source_key и ' +
-        'last_seen_run. Строки с чужим runId удаляются как stale.',
-    },
-    modeBadges: {
-      'initial-load': 'опция',
-      mirror: 'обязательна',
-    },
-    x: 640,
-    y: 436,
-    width: 236,
-    height: 100,
   },
 ];
 
@@ -353,11 +265,7 @@ export const ARCHITECTURE_EDGES: readonly ArchitectureEdge[] = [
     to: 'module-migration',
     path: 'M 220 280 C 270 280, 290 244, 330 238',
     variant: 'route',
-    modes: ['initial-load', 'mirror'],
-    modeLabels: {
-      'initial-load': 'JDBC · keyset',
-      mirror: 'keyset',
-    },
+    label: 'JDBC · keyset',
     labelX: 224,
     labelY: 252,
   },
@@ -378,32 +286,9 @@ export const ARCHITECTURE_EDGES: readonly ArchitectureEdge[] = [
     to: 'postgres-db',
     path: 'M 570 238 C 620 238, 640 278, 680 280',
     variant: 'route',
-    modes: ['initial-load'],
     label: '2 · COPY',
     labelX: 610,
     labelY: 252,
-  },
-  {
-    id: 'migration-to-map',
-    from: 'module-migration',
-    to: 'entity-map',
-    path: 'M 540 310 C 590 340, 625 390, 660 436',
-    variant: 'route',
-    modes: ['mirror'],
-    label: 'staging',
-    labelX: 594,
-    labelY: 365,
-  },
-  {
-    id: 'map-to-postgres',
-    from: 'entity-map',
-    to: 'postgres-db',
-    path: 'M 758 436 C 758 407, 770 385, 778 366',
-    variant: 'route',
-    modes: ['mirror'],
-    label: '2 · upsert',
-    labelX: 791,
-    labelY: 404,
   },
   {
     id: 'schema-to-postgres',
@@ -418,22 +303,9 @@ export const ARCHITECTURE_EDGES: readonly ArchitectureEdge[] = [
   },
 ];
 
-export const MIGRATION_MODE_OPTIONS: readonly MigrationModeOption[] = [
-  {
-    id: 'initial-load',
-    label: 'initial-load',
-    shortDescription: 'по умолчанию',
-    route: 'Oracle → keyset + COPY → PostgreSQL',
-    routeDetail: 'source id сохраняется · commit на каждый чанк',
-  },
-  {
-    id: 'mirror',
-    label: 'mirror',
-    shortDescription: 'без простоя',
-    route: 'Oracle → staging → migration_entity_map → PostgreSQL',
-    routeDetail: 'upsert / adoption / stale · одна target-транзакция',
-  },
-];
+export const INITIAL_LOAD_ROUTE = 'Oracle → barge initial-load → PostgreSQL';
+export const INITIAL_LOAD_ROUTE_DETAIL =
+  'source id сохраняется · strict-план · COPY · validation · audit migration_job';
 
 export const SCHEMA_OWNER_OPTIONS: readonly SchemaOwnerOption[] = [
   {
@@ -443,7 +315,7 @@ export const SCHEMA_OWNER_OPTIONS: readonly SchemaOwnerOption[] = [
     ownerModule: 'module-postgres',
     schemaStep: 'module-postgres → public',
     detail:
-      'Liquibase создаёт таблицы и migration_entity_map. Schema-мигратор не участвует.',
+      'Liquibase создаёт users, orders и insurance_program_users. Schema-мигратор не участвует.',
   },
   {
     id: 'auto_migration',

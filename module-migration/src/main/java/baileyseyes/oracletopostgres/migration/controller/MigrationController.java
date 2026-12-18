@@ -75,9 +75,7 @@ public class MigrationController {
     /**
      * POST {@code http://localhost:8083/api/v1/migration/run}
      * <br>
-     * Режим задаётся {@code migration.mode} / env {@code MIGRATION_MODE}:
-     * {@code mirror} — зеркальная синхронизация,
-     * {@code initial-load} — быстрая загрузка на время остановки окружения.
+     * Запускает initial-load Oracle → PostgreSQL через barge starter.
      */
     @PostMapping("/run")
     public ResponseEntity<MigrationReport> runMigration() {

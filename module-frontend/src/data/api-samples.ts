@@ -109,12 +109,8 @@ export const MIGRATION_REPORT_SAMPLE: MigrationReport = {
   finishedAt: '2026-11-22T18:00:02',
   usersRead: 2,
   usersInserted: 2,
-  usersUpdated: 0,
-  usersDeleted: 0,
   ordersRead: 4,
   ordersInserted: 4,
-  ordersUpdated: 0,
-  ordersDeleted: 0,
   tables: [
     {
       table: 'insurance_program_users',

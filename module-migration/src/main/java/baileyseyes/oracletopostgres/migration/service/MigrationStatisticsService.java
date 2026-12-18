@@ -1,7 +1,6 @@
 package baileyseyes.oracletopostgres.migration.service;
 
 import baileyseyes.oracletopostgres.migration.common.exception.SourceAccessException;
-import baileyseyes.oracletopostgres.migration.common.support.MigrationEntity;
 import baileyseyes.oracletopostgres.migration.dto.MigrationStatus;
 import baileyseyes.oracletopostgres.migration.source.contract.MetadataProvider;
 import baileyseyes.oracletopostgres.migration.target.service.PostgresTargetGateway;
@@ -32,15 +31,11 @@ public class MigrationStatisticsService {
     }
 
     public MigrationStatus getStatus() {
-        targetGateway.requireMappingTable();
-
         return MigrationStatus.builder()
             .sourceUsers(countSource(USERS_TABLE))
             .targetUsers(targetGateway.countUsers())
             .sourceOrders(countSource(ORDERS_TABLE))
             .targetOrders(targetGateway.countOrders())
-            .targetManagedUsers(targetGateway.countMappings(MigrationEntity.USER))
-            .targetManagedOrders(targetGateway.countMappings(MigrationEntity.ORDER))
             .build();
     }
 

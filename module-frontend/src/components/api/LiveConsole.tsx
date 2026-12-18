@@ -200,15 +200,9 @@ function ActionSummary() {
         </p>
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
           <Metric label="users read" value={report.usersRead} />
-          <Metric
-            label="users inserted / updated"
-            value={`${report.usersInserted} / ${report.usersUpdated}`}
-          />
+          <Metric label="users inserted" value={report.usersInserted} />
           <Metric label="orders read" value={report.ordersRead} />
-          <Metric
-            label="orders inserted / updated"
-            value={`${report.ordersInserted} / ${report.ordersUpdated}`}
-          />
+          <Metric label="orders inserted" value={report.ordersInserted} />
           <Metric
             label="validation"
             tone={
@@ -538,14 +532,6 @@ function LiveConsoleContent() {
                       <Metric
                         label="target users / orders"
                         value={`${migrationStatus.targetUsers} / ${migrationStatus.targetOrders}`}
-                      />
-                      <Metric
-                        label="managed users"
-                        value={migrationStatus.targetManagedUsers}
-                      />
-                      <Metric
-                        label="managed orders"
-                        value={migrationStatus.targetManagedOrders}
                       />
                     </dl>
                   ) : null}

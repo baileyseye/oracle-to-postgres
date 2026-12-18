@@ -7,7 +7,6 @@ import {
 } from '../../data/architecture';
 import { NODE_HEALTH_SERVICE } from '../../data/live';
 import { useLiveMode } from '../../hooks/useLiveMode';
-import { useMigrationMode } from '../../hooks/useMigrationMode';
 import {
   getArchitectureEdgeLabel,
   isArchitectureEdgeActive,
@@ -20,7 +19,6 @@ import type {
   ArchitectureNodeId,
   SchemaOwnerId,
 } from '../../types/architecture';
-import type { MigrationModeId } from '../../types/migration-api';
 import type { ServiceHealthStatus } from '../../types/live';
 
 const ACCENT_COLOR: Record<ArchitectureAccent, string> = {
@@ -54,7 +52,6 @@ interface DiagramNodeProps {
   readonly node: ArchitectureNode;
   readonly selected: boolean;
   readonly routeActive: boolean;
-  readonly mode: MigrationModeId;
   readonly schemaOwner: SchemaOwnerId;
   readonly healthStatus?: ServiceHealthStatus;
   readonly healthTitle?: string;
@@ -65,7 +62,6 @@ function DiagramNode({
   node,
   selected,
   routeActive,
-  mode,
   schemaOwner,
   healthStatus,
   healthTitle,
@@ -89,7 +85,6 @@ function DiagramNode({
     : isTargetDatabase
       ? `owner: ${schemaOwner === 'public' ? 'Liquibase' : 'schema-migration'}`
       : node.footer;
-  const badge = disabled ? undefined : node.modeBadges?.[mode];
 
   const handleKeyDown = (event: KeyboardEvent<SVGGElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -202,7 +197,7 @@ function DiagramNode({
           x={node.x + 16}
           y={node.y + 92}
         >
-          {mode === 'initial-load' ? 'keyset → COPY' : 'staging → upsert'}
+          keyset → COPY
         </text>
       ) : null}
       <text
@@ -215,18 +210,6 @@ function DiagramNode({
       >
         {footer}
       </text>
-      {badge ? (
-        <text
-          fill={accentText}
-          fontFamily="var(--font-mono)"
-          fontSize={9.5}
-          textAnchor="end"
-          x={node.x + node.width - 14}
-          y={node.y + node.height - 14}
-        >
-          {badge}
-        </text>
-      ) : null}
     </g>
   );
 }
@@ -236,7 +219,6 @@ export function ArchitectureDiagram({
   schemaOwner,
   onSelect,
 }: ArchitectureDiagramProps) {
-  const { mode } = useMigrationMode();
   const { mode: runtimeMode, health } = useLiveMode();
   const reduceMotion = useReducedMotion();
   const uid = useId().replace(/:/g, '');
@@ -248,7 +230,7 @@ export function ArchitectureDiagram({
   const activeRouteEdges = ARCHITECTURE_EDGES.filter(
     (edge) =>
       edge.variant === 'route' &&
-      isArchitectureEdgeActive(edge, mode, schemaOwner),
+      isArchitectureEdgeActive(edge, schemaOwner),
   );
   const activeRouteNodeIds = new Set<ArchitectureNodeId>(
     activeRouteEdges.flatMap((edge) => [edge.from, edge.to]),
@@ -306,7 +288,6 @@ export function ArchitectureDiagram({
       {ARCHITECTURE_EDGES.map((edge, index) => {
         const permitted = isArchitectureEdgeActive(
           edge,
-          mode,
           schemaOwner,
         );
         const routeActive = edge.variant === 'route' && permitted;
@@ -315,7 +296,7 @@ export function ArchitectureDiagram({
             (edge.variant === 'app' && edge.schemaOwners !== undefined)) &&
           permitted;
         const inactive = !permitted;
-        const label = getArchitectureEdgeLabel(edge, mode);
+        const label = getArchitectureEdgeLabel(edge);
 
         return (
           <g key={edge.id}>
@@ -406,7 +387,6 @@ export function ArchitectureDiagram({
                 : undefined
             }
             key={node.id}
-            mode={mode}
             node={node}
             onSelect={onSelect}
             routeActive={activeRouteNodeIds.has(node.id)}

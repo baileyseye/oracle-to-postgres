@@ -68,7 +68,7 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     ],
     note:
       'Source id сохраняются как есть. Это checkpoint initial-load и основа для ' +
-      'последующего populate-mapping.',
+      'resume после падения.',
     snippet: PIPELINE_SNIPPETS.usersCopy,
   },
   {
@@ -80,7 +80,7 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
       'с сохранением id и source user_id.',
     details: [
       'Колонки план-билдера: id, user_id, order_number, amount, status, created_at.',
-      'При truncate-before-load очищаются таблицы из плана; migration_entity_map очищает populate-mapping.',
+      'При truncate-before-load очищаются таблицы из плана, включая orders.',
       'При resume-enabled загрузка продолжается с MAX(pk) в target.',
     ],
     note:
@@ -122,24 +122,6 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
       'Без этого шага первая же вставка приложения может получить PK, который уже ' +
       'существует после COPY.',
     snippet: PIPELINE_SNIPPETS.restartSequences,
-  },
-  {
-    id: 'populate-mapping',
-    kicker: 'MAPPING',
-    title: 'migration_entity_map',
-    summary:
-      'Опционально заполняет карту source_id = target_id, если после cutover ' +
-      'планируется mirror-режим.',
-    details: [
-      'Управляется migration.initial-load.populate-mapping; по умолчанию false.',
-      'Шаг адаптера InitialLoadMigrationService выполняется в одной транзакции после успешной validation.',
-      'При truncate-before-load=true карта очищается; ON CONFLICT DO NOTHING делает вставку идемпотентной.',
-    ],
-    note:
-      'Включайте только при планируемом mirror. Если mirror не нужен, шаг экономит ' +
-      'запись mapping-строк на весь объём таблиц.',
-    optional: true,
-    snippet: PIPELINE_SNIPPETS.populateMapping,
   },
   {
     id: 'post-load',

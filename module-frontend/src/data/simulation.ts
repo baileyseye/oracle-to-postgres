@@ -91,11 +91,6 @@ export const SIMULATION_EVENTS: readonly SimulationEvent[] = [
     log: 'restartSequences(orders): next id = 5; insurance_program_users: next id = 11',
   },
   {
-    phaseId: 'populate-mapping',
-    table: null,
-    log: 'populate-mapping=false: шаг migration_entity_map пропущен',
-  },
-  {
     phaseId: 'post-load',
     table: null,
     log: 'post-load.sql: восстановлены unique-ограничения',
