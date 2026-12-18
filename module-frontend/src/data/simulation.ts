@@ -20,16 +20,16 @@ export const SIMULATION_EVENTS: readonly SimulationEvent[] = [
   {
     phaseId: 'plan',
     table: null,
-    log: 'planBuilder: metadata Oracle и PostgreSQL прочитаны',
+    log: 'barge TablePlanner: metadata Oracle и PostgreSQL прочитаны',
   },
   {
     phaseId: 'plan',
-    log: 'generic-план: insurance_program_users; порядок по FK — users → orders → generic',
+    log: 'strict-план: users, orders, insurance_program_users; порядок по FK — users → orders → generic',
   },
   {
     phaseId: 'source-guard',
     table: null,
-    log: 'sourceGuard: v$session — активных USER-сессий в схеме источника нет',
+    log: 'barge OracleSourceGuard: v$session — активных USER-сессий в схеме источника нет',
     level: 'ok',
   },
   {
@@ -48,7 +48,7 @@ export const SIMULATION_EVENTS: readonly SimulationEvent[] = [
   {
     phaseId: 'users',
     table: 'users',
-    log: 'users: keyset-страница по id, chunk 5000, source id сохраняется',
+    log: 'users: barge keyset/range чанк по id, source id сохраняется',
   },
   {
     phaseId: 'users',
@@ -60,7 +60,7 @@ export const SIMULATION_EVENTS: readonly SimulationEvent[] = [
   {
     phaseId: 'orders',
     table: 'orders',
-    log: 'orders: keyset-страница по id, chunk 5000',
+    log: 'orders: barge keyset-чанк по id, FK user_id сохранён',
   },
   {
     phaseId: 'orders',
@@ -72,7 +72,7 @@ export const SIMULATION_EVENTS: readonly SimulationEvent[] = [
   {
     phaseId: 'generic',
     table: 'insurance_program_users',
-    log: 'generic: insurance_program_users, LOB-aware chunk 10',
+    log: 'generic: insurance_program_users, строгая проверка типов и max-lob-page-bytes',
   },
   {
     phaseId: 'generic',
@@ -107,11 +107,11 @@ export const SIMULATION_EVENTS: readonly SimulationEvent[] = [
   {
     phaseId: 'validation',
     table: null,
-    log: 'validation: counts, min/max/sum, длины и null-поля',
+    log: 'validation: counts, агрегаты, SHA-256 multiset-чексуммы',
   },
   {
     phaseId: 'validation',
-    log: 'validation: orphan-FK = 0; sequences не отстают от MAX(id)',
+    log: 'validation: sequences не отстают от MAX(column); аудит в migration_job',
   },
   {
     phaseId: 'validation',

@@ -4,207 +4,177 @@ import type { PipelineCodeSnippet } from '../types/pipeline';
 export const PIPELINE_SNIPPETS = {
   plan: {
     id: 'pipeline-plan',
-    fileName: 'InitialLoadTablePlanBuilder.java',
+    fileName: 'TablePlanner.java',
     filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/plan/InitialLoadTablePlanBuilder.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/plan/InitialLoadTablePlanBuilder.java',
-    ),
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/plan/TablePlanner.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/plan/TablePlanner.java',
     language: 'java',
-    startLine: 53,
-    endLine: 99,
-    code: String.raw`    /**
-     * Возвращает планы в порядке, безопасном для FK.
-     */
-    public List<InitialLoadTablePlan> buildPlans() {
-        Set<String> include = lowerSet(properties.getIncludeTables());
-        Set<String> exclude = lowerSet(properties.getExcludeTables());
-        Set<String> targetTables = targetGateway.listTables().stream()
-            .map(table -> table.toLowerCase(Locale.ROOT))
-            .collect(java.util.stream.Collectors.toSet());
+    startLine: 91,
+    endLine: 176,
+    code: String.raw`  public List<TablePlan> buildPlans(String requestedTable) {
+    planningNotes.set(new ArrayList<>());
+    Set<String> include = lowerSet(properties.getIncludeTables());
+    List<String> excludePatterns = lowerPatterns(properties.getExcludeTables());
+    String requested = requestedTable == null || requestedTable.isBlank()
+      ? null
+      : requestedTable.trim().toLowerCase(Locale.ROOT);
 
-        Map<String, InitialLoadTablePlan> plansByTarget = new LinkedHashMap<>();
+    Map<String, String> targetTablesByName = new LinkedHashMap<>();
 
-        for (String sourceTable : metadataProvider.listTables()) {
-            String sourceLower = sourceTable.toLowerCase(Locale.ROOT);
+    for (String targetTable : targetWriter.listTables()) {
+      targetTablesByName.put(targetTable.toLowerCase(Locale.ROOT), targetTable);
+    }
 
-            if (SPECIALIZED_TABLES.contains(sourceLower)) {
-                continue;
-            }
+    List<String> sourceTables = metadataProvider.listTables();
+    warnAboutUnknownTableMappings(sourceTables);
+    Set<String> sourceTableNames = new LinkedHashSet<>();
 
-            if (!include.isEmpty() && !include.contains(sourceLower)) {
-                continue;
-            }
+    for (String sourceTable : sourceTables) {
+      sourceTableNames.add(sourceTable.toLowerCase(Locale.ROOT));
+    }
 
-            if (exclude.contains(sourceLower)) {
-                continue;
-            }
+    for (String included : include) {
+      if (!sourceTableNames.contains(included)) {
+        throw new MigrationException("include-tables entry '" + included
+          + "' does not match any source table");
+      }
+    }
 
-            String targetTable = resolveTargetTable(sourceTable).toLowerCase(Locale.ROOT);
+    Map<String, TablePlan> plansByTarget = new LinkedHashMap<>();
 
-            if (!targetTables.contains(targetTable)) {
-                throw new MigrationException("Target-таблица '" + targetTable
-                    + "' для source-таблицы '" + sourceTable + "' не найдена");
-            }
+    for (String sourceTable : sourceTables) {
+      String sourceLower = sourceTable.toLowerCase(Locale.ROOT);
+      String resolvedTarget = resolveTargetTable(sourceTable);
 
-            InitialLoadTablePlan plan = buildPlan(sourceTable, targetTable);
-            plansByTarget.put(targetTable, plan);
+      if (requested != null) {
+        if (!sourceLower.equals(requested) && !resolvedTarget.equals(requested)) {
+          continue;
+        }
+      } else if (!include.isEmpty() && !include.contains(sourceLower)) {
+        continue;
+      }
+
+      if (isSystemTable(sourceLower) || isExcluded(sourceLower, excludePatterns)) {
+        continue;
+      }
+
+      String targetTable = targetTablesByName.get(resolvedTarget);
+
+      if (targetTable == null) {
+        String message = "Target table '" + resolvedTarget + "' for source table '"
+          + sourceTable + "' does not exist. Create it, map it with table-mapping, "
+          + "exclude the source table, or set fail-on-missing-target-table=false";
+
+        if (requested != null || include.contains(sourceLower)
+          || properties.isFailOnMissingTargetTable()) {
+          throw new MigrationException(message);
         }
 
-        if (plansByTarget.isEmpty()) {
-            return List.of();
-        }
+        log.warn(message);
+        addPlanningNote("table " + sourceTable + " -> target table " + resolvedTarget
+          + " does not exist; skipped");
+        continue;
+      }
 
-        List<InitialLoadTablePlan> ordered = orderByForeignKeys(plansByTarget);
-        log.info("Generic initial-load: таблиц={}, порядок={}", ordered.size(),
-            ordered.stream().map(InitialLoadTablePlan::targetTable).toList());
-        return ordered;
-    }`,
+      String targetKey = targetTable.toLowerCase(Locale.ROOT);
+      TablePlan existing = plansByTarget.get(targetKey);
+
+      if (existing != null) {
+        throw new MigrationException("Source tables '" + existing.sourceTable() + "' and '"
+          + sourceTable + "' both map to target table '" + targetTable + "'");
+      }
+
+      plansByTarget.put(targetKey, buildPlan(sourceTable, targetTable));
+    }
+
+    if (requested != null && plansByTarget.isEmpty()) {
+      throw new MigrationException("Requested table '" + requestedTable
+        + "' was not found in the source or target");
+    }
+
+    List<TablePlan> ordered = orderByForeignKeys(plansByTarget);
+    log.info("Migration plans: {}", ordered.stream().map(TablePlan::targetTable).toList());
+
+    return ordered;
+  }`,
   },
   sourceGuard: {
-    id: 'pipeline-source-guard',
-    fileName: 'InitialLoadSourceGuard.java',
+    id: 'pipeline-sourceGuard',
+    fileName: 'OracleSourceGuard.java',
     filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadSourceGuard.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadSourceGuard.java',
-    ),
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/guard/OracleSourceGuard.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/guard/OracleSourceGuard.java',
     language: 'java',
-    startLine: 60,
-    endLine: 125,
-    code: String.raw`    /**
-     * Выполняет preflight-проверку источника.
-     */
-    public SourceGuardResult check() {
-        Boolean idle = null;
+    startLine: 37,
+    endLine: 99,
+    code: String.raw`  public Snapshot capture() {
+    BargeMigrationProperties.SourceGuard guard = properties.getSourceGuard();
 
-        if (initialLoadProperties.isRequireSourceIdle()) {
-            requireIdleSource();
-            idle = true;
-        } else {
-            log.warn("Проверка активных сессий Oracle отключена (require-source-idle=false)");
-        }
-
-        Long scn = initialLoadProperties.isCaptureSourceScn() ? captureScn() : null;
-
-        if (scn != null) {
-            log.info("SCN Oracle-источника на старте initial-load: {}", scn);
-        }
-
-        return new SourceGuardResult(scn, idle);
+    if (!guard.isEnabled()) {
+      return new Snapshot(-1, null);
     }
 
-    private void requireIdleSource() {
-        String schema = normalizeSchema(sourceProperties.getSchema());
-        String sql = schema == null ? ACTIVE_SESSIONS_CURRENT_SCHEMA_SQL : ACTIVE_SESSIONS_SQL;
-        Object[] arguments = schema == null ? new Object[0] : new Object[]{schema};
-
-        try {
-            List<String> sessions = sourceJdbcTemplate.query(
-                sql,
-                (resultSet, rowNumber) -> "sid=" + resultSet.getLong("sid")
-                    + ", serial=" + resultSet.getLong("serial#")
-                    + ", user=" + resultSet.getString("username")
-                    + ", program=" + resultSet.getString("program")
-                    + ", machine=" + resultSet.getString("machine"),
-                arguments);
-
-            if (!sessions.isEmpty()) {
-                throw new MigrationConflictException(
-                    "В Oracle есть активные сессии в схеме источника: "
-                        + String.join("; ", sessions)
-                        + ". Остановите писателей или задайте require-source-idle=false.");
-            }
-        } catch (DataAccessException exception) {
-            throw new SourceAccessException(
-                "Не удалось проверить активные сессии Oracle (v$session). "
-                    + "Нужны права на v$session или require-source-idle=false.", exception);
-        }
+    if (guard.isRequireIdle() && !guard.isFailOnScnChange()
+      && scopeWarningLogged.compareAndSet(false, true)) {
+      log.warn("source-guard.require-idle checks only active sessions in schema {}; writes from "
+        + "other schemas are not detected and SCN changes are not fatal because "
+        + "source-guard.fail-on-scn-change=false", schema());
     }
 
-    private Long captureScn() {
-        try {
-            return sourceJdbcTemplate.queryForObject(
-                "SELECT DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER FROM dual", Long.class);
-        } catch (DataAccessException flashbackException) {
-            log.debug("DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER недоступен: {}",
-                flashbackException.getMessage());
+    long activeSessions = guard.isRequireIdle() ? activeSessions() : -1;
+
+    if (guard.isRequireIdle() && activeSessions > 0) {
+      throw new MigrationConflictException("Oracle source schema '" + schema() + "' has "
+        + activeSessions + " active user session(s). Stop all source writes before initial-load "
+        + "or disable barge.migration.source-guard.require-idle.");
+    }
+
+    Long scn = guard.isCaptureScn() ? currentScn() : null;
+    log.info("Oracle source guard: schema={}, activeSessions={}, scn={}",
+      schema(), activeSessions, scn);
+
+    return new Snapshot(activeSessions, scn);
+  }
+
+  public void verify(Snapshot snapshot) {
+    BargeMigrationProperties.SourceGuard guard = properties.getSourceGuard();
+
+    if (!guard.isEnabled()) {
+      return;
+    }
+
+    if (guard.isRequireIdle()) {
+      long activeSessions = activeSessions();
+
+      if (activeSessions > 0) {
+        throw new MigrationConflictException("Oracle source schema '" + schema() + "' has "
+          + activeSessions + " active user session(s) after the load. The source was not idle "
+          + "during migration.");
+      }
+    }
+
+    if (guard.isCaptureScn()) {
+      Long scn = currentScn();
+
+      if (snapshot.scn() != null && scn != null && !snapshot.scn().equals(scn)) {
+        String message = "Oracle source SCN changed during migration: " + snapshot.scn()
+          + " -> " + scn + ". Verify that no source writes occurred.";
+
+        if (guard.isFailOnScnChange()) {
+          throw new MigrationConflictException(message);
         }
 
-        try {
-            return sourceJdbcTemplate.queryForObject("SELECT CURRENT_SCN FROM v$database", Long.class);
-        } catch (DataAccessException databaseException) {
-            log.warn("Не удалось получить SCN Oracle-источника: {}", databaseException.getMessage());
-            return null;
-        }
-    }`,
-  },
-  usersCopy: {
-    id: 'pipeline-users-copy',
-    fileName: 'InitialLoadMigrationService.java',
-    filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
-    ),
-    language: 'java',
-    startLine: 181,
-    endLine: 200,
-    code: String.raw`    private long loadUsers(MigrationRunContext context) {
-        int chunkSize = Math.max(properties.getChunkSize(), 1);
-        long startedAt = System.nanoTime();
+        log.info(message);
+      }
 
-        context.phase("USERS");
-        TableRangeLoadSpec spec = new TableRangeLoadSpec(
-            USERS_TABLE,
-            USERS_TABLE,
-            KEY_COLUMN,
-            KEY_COLUMN,
-            List.of("ID", "USERNAME", "EMAIL", "CREATED_AT", "UPDATED_AT"),
-            chunkSize,
-            loadGateway::maxKeyBetween,
-            this::copyUserMaps);
-
-        long total = parallelTableLoadService.load(spec, context);
-        log.info("Первичная загрузка users завершена: {} строк за {} мс",
-            total, millis(System.nanoTime() - startedAt));
-        return total;
-    }`,
-  },
-  ordersCopy: {
-    id: 'pipeline-orders-copy',
-    fileName: 'InitialLoadMigrationService.java',
-    filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
-    ),
-    language: 'java',
-    startLine: 202,
-    endLine: 221,
-    code: String.raw`    private long loadOrders(MigrationRunContext context) {
-        int chunkSize = Math.max(properties.getChunkSize(), 1);
-        long startedAt = System.nanoTime();
-
-        context.phase("ORDERS");
-        TableRangeLoadSpec spec = new TableRangeLoadSpec(
-            ORDERS_TABLE,
-            ORDERS_TABLE,
-            KEY_COLUMN,
-            KEY_COLUMN,
-            List.of("ID", "USER_ID", "ORDER_NUMBER", "AMOUNT", "STATUS", "CREATED_AT"),
-            chunkSize,
-            loadGateway::maxKeyBetween,
-            this::copyOrderMaps);
-
-        long total = parallelTableLoadService.load(spec, context);
-        log.info("Первичная загрузка orders завершена: {} строк за {} мс",
-            total, millis(System.nanoTime() - startedAt));
-        return total;
-    }`,
+      log.info("Oracle source guard completed: scn={}", scn);
+    }
+  }`,
   },
   preLoad: {
-    id: 'pipeline-pre-load',
+    id: 'pipeline-preLoad',
     fileName: 'public-pre-load.sql',
     filePath:
       'module-migration/src/main/resources/initial-load/public-pre-load.sql',
@@ -221,132 +191,273 @@ ALTER TABLE IF EXISTS "public"."orders" DROP CONSTRAINT IF EXISTS "uk_orders_ord
 ALTER TABLE IF EXISTS "public"."users" DROP CONSTRAINT IF EXISTS "uk_users_username";
 ALTER TABLE IF EXISTS "public"."users" DROP CONSTRAINT IF EXISTS "uk_users_email";`,
   },
-  genericLoad: {
-    id: 'pipeline-generic-load',
-    fileName: 'GenericInitialLoadService.java',
+  usersCopy: {
+    id: 'pipeline-usersCopy',
+    fileName: 'OracleRowReader.java',
     filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/GenericInitialLoadService.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/GenericInitialLoadService.java',
-    ),
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/reader/OracleRowReader.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/reader/OracleRowReader.java',
     language: 'java',
-    startLine: 71,
-    endLine: 94,
-    code: String.raw`    /**
-     * Загружает все generic-таблицы.
-     */
-    public List<TableLoadResult> load(List<InitialLoadTablePlan> plans, MigrationRunContext context) {
-        List<TableLoadResult> results = new ArrayList<>();
+    startLine: 38,
+    endLine: 91,
+    code: String.raw`  @Override
+  public void forEachChunk(
+    String table,
+    List<String> columns,
+    String keyColumn,
+    Long afterKey,
+    int chunkSize,
+    Consumer<RowChunk> consumer) {
+    if (columns.isEmpty()) {
+      return;
+    }
 
-        for (InitialLoadTablePlan plan : plans) {
-            context.phase("TABLES");
-            long rows = plan.keyset()
-                ? loadKeyset(plan, context)
-                : loadStreaming(plan, context);
+    int safeChunkSize = Math.max(chunkSize, 1);
+    String sql = buildSql(table, columns, keyColumn, afterKey != null);
+    int fetchSize = Math.max(properties.getFetchSize(), 1);
+    List<Map<String, Object>> buffer = new ArrayList<>(safeChunkSize);
+    long[] lastKey = {afterKey == null ? Long.MIN_VALUE : afterKey};
 
-            targetGateway.restartSequences(plan.targetTable());
+    try {
+      jdbcTemplate.query(
+        connection -> {
+          PreparedStatement statement = connection.prepareStatement(
+            sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
+          statement.setFetchSize(fetchSize);
 
-            if (properties.isAnalyze()) {
-                targetGateway.analyze(plan.targetTable());
-            }
+          if (afterKey != null) {
+            statement.setLong(1, afterKey);
+          }
 
-            context.tableCompleted();
-            results.add(new TableLoadResult(plan.targetTable(), rows));
-        }
+          return statement;
+        },
+        resultSet -> {
+          Map<String, Object> row = readRow(resultSet, columns);
+          buffer.add(row);
 
-        return results;
-    }`,
+          if (keyColumn != null) {
+            lastKey[0] = asLong(resultSet.getObject(keyColumn));
+          }
+
+          if (buffer.size() >= safeChunkSize) {
+            consumer.accept(new RowChunk(List.copyOf(buffer), lastKey[0]));
+            buffer.clear();
+          }
+        });
+
+      if (!buffer.isEmpty()) {
+        consumer.accept(new RowChunk(List.copyOf(buffer), lastKey[0]));
+      }
+    } catch (MigrationException exception) {
+      throw exception;
+    } catch (RuntimeException exception) {
+      throw new SourceAccessException("Unable to read Oracle table '" + table + "'", exception);
+    }
+  }`,
+  },
+  ordersCopy: {
+    id: 'pipeline-ordersCopy',
+    fileName: 'PostgresTargetWriter.java',
+    filePath:
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/writer/PostgresTargetWriter.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/writer/PostgresTargetWriter.java',
+    language: 'java',
+    startLine: 290,
+    endLine: 303,
+    code: String.raw`  @Override
+  public long write(TablePlan plan, List<Map<String, Object>> rows) {
+    if (rows.isEmpty()) {
+      return 0;
+    }
+
+    Long copied = copy(plan, rows);
+
+    if (copied != null) {
+      return copied;
+    }
+
+    return batchInsert(plan, rows);
+  }`,
+  },
+  genericLoad: {
+    id: 'pipeline-genericLoad',
+    fileName: 'OracleToPostgresTypeMapper.java',
+    filePath:
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/type/OracleToPostgresTypeMapper.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/type/OracleToPostgresTypeMapper.java',
+    language: 'java',
+    startLine: 18,
+    endLine: 77,
+    code: String.raw`  public String map(ColumnMetadata column) {
+    return map(column.typeName(), column.jdbcType(), column.size(), column.decimalDigits());
+  }
+
+  /** Maps a single Oracle type to a PostgreSQL type. */
+  public String map(String typeName, int jdbcType, int size, int scale) {
+    String oracleType = typeName == null ? "" : typeName.toUpperCase(Locale.ROOT);
+
+    if (oracleType.startsWith("TIMESTAMP")) {
+      if (!oracleType.contains("TIME ZONE")) {
+        return "timestamp";
+      }
+
+      return oracleType.contains("LOCAL TIME ZONE") ? "timestamp" : "timestamptz";
+    }
+
+    if (oracleType.startsWith("INTERVAL")) {
+      return "interval";
+    }
+
+    if (oracleType.equals("DATE")) {
+      return "timestamp";
+    }
+
+    if (oracleType.contains("BINARY_FLOAT")) {
+      return "real";
+    }
+
+    if (oracleType.contains("BINARY_DOUBLE")) {
+      return "double precision";
+    }
+
+    if (oracleType.equals("FLOAT") || oracleType.startsWith("FLOAT(")
+      || oracleType.equals("REAL") || oracleType.equals("DOUBLE PRECISION")) {
+      return "numeric";
+    }
+
+    return switch (jdbcType) {
+      case Types.NUMERIC, Types.DECIMAL -> mapNumber(size, scale);
+      case Types.TINYINT, Types.SMALLINT -> "smallint";
+      case Types.INTEGER -> "integer";
+      case Types.BIGINT -> "bigint";
+      case Types.FLOAT, Types.REAL -> "real";
+      case Types.DOUBLE -> "double precision";
+      case Types.CHAR, Types.NCHAR -> "char(" + positive(size, 1) + ")";
+      case Types.VARCHAR, Types.NVARCHAR -> mapVarchar(size);
+      case Types.LONGVARCHAR, Types.LONGNVARCHAR, Types.CLOB, Types.NCLOB -> "text";
+      case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> "bytea";
+      case Types.DATE -> "date";
+      case Types.TIME -> "time";
+      case Types.TIME_WITH_TIMEZONE -> "time with time zone";
+      case Types.TIMESTAMP -> "timestamp";
+      case Types.TIMESTAMP_WITH_TIMEZONE -> "timestamptz";
+      case Types.BOOLEAN, Types.BIT -> "boolean";
+      case Types.SQLXML -> "xml";
+      case Types.ROWID -> "varchar(18)";
+      case Types.ARRAY -> "text[]";
+      default -> mapByName(oracleType, size, scale);
+    };
+  }`,
   },
   restartSequences: {
-    id: 'pipeline-restart-sequences',
-    fileName: 'GenericInitialLoadTargetGateway.java',
+    id: 'pipeline-restartSequences',
+    fileName: 'PostgresTargetWriter.java',
     filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/GenericInitialLoadTargetGateway.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/GenericInitialLoadTargetGateway.java',
-    ),
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/writer/PostgresTargetWriter.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/writer/PostgresTargetWriter.java',
     language: 'java',
-    startLine: 133,
-    endLine: 171,
-    code: String.raw`    /**
-     * Синхронизирует identity и nextval-default sequences таблицы после загрузки.
-     */
-    public void restartSequences(String table) {
-        String schemaFilter = schema == null || schema.isBlank() ? null : schema;
-        List<SequenceColumn> columns = targetJdbcTemplate.query(
-            "SELECT column_name, column_default, is_identity"
-                + " FROM information_schema.columns"
-                + " WHERE table_schema = COALESCE(?, current_schema()) AND table_name = ?"
-                + " AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')"
-                + " ORDER BY ordinal_position",
-            (resultSet, rowNumber) -> new SequenceColumn(
-                resultSet.getString("column_name"),
-                resultSet.getString("column_default"),
-                "YES".equalsIgnoreCase(resultSet.getString("is_identity"))),
-            schemaFilter, table.toLowerCase(Locale.ROOT));
+    startLine: 305,
+    endLine: 367,
+    code: String.raw`  @Override
+  public void restartSequences(String table) {
+    String schemaFilter = schemaOrNull();
 
-        for (SequenceColumn column : columns) {
-            long max = maxKey(table, column.columnName());
-            long next = max == Long.MIN_VALUE ? 1 : max + 1;
+    List<SequenceColumn> columns = jdbcTemplate.query(
+      "SELECT column_name, is_identity"
+        + " FROM information_schema.columns"
+        + " WHERE table_schema = COALESCE(?, current_schema()) AND table_name = ?"
+        + " AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')"
+        + " ORDER BY ordinal_position",
+      (resultSet, rowNumber) -> new SequenceColumn(
+        resultSet.getString("column_name"),
+        "YES".equalsIgnoreCase(resultSet.getString("is_identity"))),
+      schemaFilter, table);
 
-            if (column.identity()) {
-                targetJdbcTemplate.execute("ALTER TABLE " + qualifiedTable(table)
-                    + " ALTER COLUMN " + quote(column.columnName()) + " RESTART WITH " + next);
-                continue;
-            }
+    for (SequenceColumn column : columns) {
+      OptionalLong max = maxKey(table, column.columnName());
 
-            String sequence = parseSequence(column.defaultValue());
+      if (max.isEmpty()) {
+        continue;
+      }
 
-            if (sequence == null) {
-                log.warn("Не удалось разобрать sequence default '{}' для {}.{}",
-                    column.defaultValue(), table, column.columnName());
-                continue;
-            }
+      if (max.getAsLong() == Long.MAX_VALUE) {
+        throw new MigrationConfigurationException("MAX(" + column.columnName() + ") of table '"
+          + table + "' is Long.MAX_VALUE; the sequence cannot be advanced. "
+          + "Set it manually before the application starts.");
+      }
 
-            targetJdbcTemplate.queryForObject(
-                "SELECT setval(?::regclass, ?, false)", Long.class, sequence, next);
-        }
-    }`,
+      String sequence = serialSequence(table, column.columnName());
+
+      if (sequence == null || sequence.isBlank()) {
+        continue;
+      }
+
+      SequenceState state = sequenceState(sequence);
+      BigInteger next = nextSequenceValue(max.getAsLong(), state, sequence);
+
+      if (next.compareTo(BigInteger.valueOf(state.maxValue())) > 0) {
+        throw new MigrationConfigurationException("MAX(" + column.columnName() + ") of table '"
+          + table + "' requires sequence value " + next + ", which exceeds the maximum of '"
+          + sequence + "' (" + state.maxValue() + "). Set it manually before the application starts.");
+      }
+
+      if (next.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
+        throw new MigrationConfigurationException("MAX(" + column.columnName() + ") of table '"
+          + table + "' is Long.MAX_VALUE; the sequence '" + sequence
+          + "' cannot be advanced. Set it manually before the application starts.");
+      }
+
+      long nextValue = next.longValueExact();
+      long currentValue = state.lastValue() == null ? state.startValue() : state.lastValue();
+
+      if (currentValue >= nextValue) {
+        continue;
+      }
+
+      if (nextValue < state.minValue()) {
+        jdbcTemplate.execute("ALTER SEQUENCE " + sequence + " MINVALUE " + nextValue);
+      }
+
+      jdbcTemplate.execute("ALTER SEQUENCE " + sequence + " RESTART WITH " + nextValue);
+    }
+  }`,
   },
   populateMapping: {
-    id: 'pipeline-populate-mapping',
-    fileName: 'InitialLoadTargetGateway.java',
+    id: 'pipeline-populateMapping',
+    fileName: 'InitialLoadMigrationService.java',
     filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/InitialLoadTargetGateway.java',
+      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
     githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/InitialLoadTargetGateway.java',
+      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadMigrationService.java',
     ),
     language: 'java',
-    startLine: 153,
-    endLine: 185,
-    code: String.raw`    /**
-     * Заполняет служебную карту для последующего mirror-режима.
-     * <br>
-     * При сохранении source id соответствие тривиально: source_id = target_id.
-     */
-    public void populateMapping(boolean mappingEmpty) {
-        if (!tableExists(MAPPING_TABLE)) {
-            throw new TargetAccessException("Таблица migration_entity_map отсутствует. "
-                + "Создайте схему или отключите populate-mapping.");
-        }
-
-        String conflictClause = mappingEmpty
-            ? ""
-            : " ON CONFLICT (entity_type, source_id) DO NOTHING";
+    startLine: 357,
+    endLine: 382,
+    code: String.raw`    private void populateMapping() {
+        String usersTable = qualifiedTable(USERS_TABLE);
+        String ordersTable = qualifiedTable(ORDERS_TABLE);
+        String mappingTable = qualifiedTable(MAPPING_TABLE);
 
         try {
             targetTransactionTemplate.executeWithoutResult(status -> {
+                if (bargeProperties.isTruncateBeforeLoad()) {
+                    targetJdbcTemplate.update("DELETE FROM " + mappingTable);
+                }
+
                 targetJdbcTemplate.update(
                     "INSERT INTO " + mappingTable
                         + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
                         + " SELECT 'USER', id, id, username, NULL, CURRENT_TIMESTAMP FROM " + usersTable
-                        + conflictClause);
-
+                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
                 targetJdbcTemplate.update(
                     "INSERT INTO " + mappingTable
                         + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
                         + " SELECT 'ORDER', id, id, order_number, NULL, CURRENT_TIMESTAMP FROM " + ordersTable
-                        + conflictClause);
+                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
             });
         } catch (DataAccessException exception) {
             throw new TargetAccessException("Не удалось заполнить migration_entity_map", exception);
@@ -354,7 +465,7 @@ ALTER TABLE IF EXISTS "public"."users" DROP CONSTRAINT IF EXISTS "uk_users_email
     }`,
   },
   postLoad: {
-    id: 'pipeline-post-load',
+    id: 'pipeline-postLoad',
     fileName: 'public-post-load.sql',
     filePath:
       'module-migration/src/main/resources/initial-load/public-post-load.sql',
@@ -378,57 +489,62 @@ ALTER TABLE "public"."orders" VALIDATE CONSTRAINT "fk_orders_user";`,
   },
   validation: {
     id: 'pipeline-validation',
-    fileName: 'GenericInitialLoadValidationService.java',
+    fileName: 'MigrationEngine.java',
     filePath:
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/GenericInitialLoadValidationService.java',
-    githubUrl: githubBlobUrl(
-      'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/GenericInitialLoadValidationService.java',
-    ),
+      'barge-spring-boot-starter/src/main/java/io/github/baileyseye/migration/core/MigrationEngine.java',
+    githubUrl:
+      'https://github.com/baileyseye/barge-spring-boot-starter/blob/main/src/main/java/io/github/baileyseye/migration/core/MigrationEngine.java',
     language: 'java',
-    startLine: 59,
-    endLine: 101,
-    code: String.raw`    public MigrationValidationReport validate(List<InitialLoadTablePlan> plans) {
-        List<ValidationCheck> checks = new ArrayList<>();
+    startLine: 578,
+    endLine: 626,
+    code: String.raw`  private boolean validate(String jobId, List<TablePlan> plans, MigrationJobState state) {
+    if (!properties.isValidateAfterLoad()) {
+      auditRepository.recordValidationSkipped(jobId);
 
-        for (InitialLoadTablePlan plan : plans) {
-            validateTable(plan, checks);
-            validateForeignKeys(plan, checks);
-        }
-
-        boolean valid = checks.stream().allMatch(ValidationCheck::passed);
-
-        if (valid) {
-            log.info("Generic validation пройдена: таблиц={}, проверок={}", plans.size(), checks.size());
-        } else {
-            log.error("Generic validation не пройдена: {}", checks.stream()
-                .filter(check -> !check.passed())
-                .map(check -> check.name() + " source=" + check.sourceValue()
-                    + " target=" + check.targetValue())
-                .toList());
-        }
-
-        return new MigrationValidationReport(valid, checks);
+      return false;
     }
 
-    private void validateTable(InitialLoadTablePlan plan, List<ValidationCheck> checks) {
-        String sourceTable = metadataProvider.qualifiedTableName(plan.sourceTable());
-        String targetTable = qualifiedTable(plan.targetTable());
-        List<Aggregate> sourceAggregates = aggregates(plan, true);
-        List<Aggregate> targetAggregates = aggregates(plan, false);
+    state.phase("VALIDATING");
+    state.checkCancelled();
+    List<ValidationResult> results;
 
-        TableStats source = stats(sourceJdbcTemplate, sourceTable, sourceAggregates, true);
-        TableStats target = stats(targetJdbcTemplate, targetTable, targetAggregates, false);
+    try {
+      results = validator.validate(plans);
+    } catch (RuntimeException failure) {
+      try {
+        auditRepository.recordValidationFailure(jobId, failure.getMessage());
+      } catch (RuntimeException auditFailure) {
+        failure.addSuppressed(auditFailure);
+        log.warn("Unable to store validation failure for migration job {}", jobId, auditFailure);
+      }
 
-        checks.add(check(plan.targetTable() + ".count", source.count(), target.count(),
-            source.count() == target.count()));
+      throw failure;
+    }
 
-        for (Aggregate aggregate : sourceAggregates) {
-            BigDecimal sourceValue = source.values().get(aggregate.name());
-            BigDecimal targetValue = target.values().get(aggregate.name());
-            boolean passed = equalDecimal(sourceValue, targetValue);
+    auditRepository.recordValidation(jobId, results);
+    state.checkCancelled();
+    List<ValidationResult> mismatches = results.stream().filter(result -> !result.matches()).toList();
 
-            checks.add(check(plan.targetTable() + "." + aggregate.name(), sourceValue, targetValue, passed));
-        }
-    }`,
+    if (mismatches.isEmpty()) {
+      log.info("Validation passed for {} tables", results.size());
+
+      return true;
+    }
+
+    String details = mismatches.stream()
+      .map(result -> result.table()
+        + " rows source=" + result.sourceRows() + " target=" + result.targetRows()
+        + (result.differences().isEmpty() ? "" : " differences=" + result.differences()))
+      .reduce((left, right) -> left + "; " + right)
+      .orElse("");
+
+    if (properties.isFailOnValidationMismatch()) {
+      throw new MigrationValidationException("Validation failed: " + details, results);
+    }
+
+    log.warn("Validation mismatches: {}", details);
+
+    return false;
+  }`,
   },
 } as const satisfies Record<string, PipelineCodeSnippet>;

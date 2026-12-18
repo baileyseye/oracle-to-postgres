@@ -31,13 +31,16 @@ public class MigrationJobManager {
     private static final int MAX_FINISHED_JOBS = 50;
 
     private final MigrationRunService migrationRunService;
+    private final InitialLoadMigrationService initialLoadMigrationService;
     private final TaskExecutor taskExecutor;
     private final ConcurrentHashMap<String, MigrationJobState> jobs = new ConcurrentHashMap<>();
     private final AtomicReference<MigrationJobState> activeJob = new AtomicReference<>();
 
     public MigrationJobManager(MigrationRunService migrationRunService,
+                               InitialLoadMigrationService initialLoadMigrationService,
                                @Qualifier("migrationJobExecutor") TaskExecutor taskExecutor) {
         this.migrationRunService = migrationRunService;
+        this.initialLoadMigrationService = initialLoadMigrationService;
         this.taskExecutor = taskExecutor;
     }
 
@@ -45,6 +48,10 @@ public class MigrationJobManager {
      * Запускает миграцию в фоне и возвращает начальное состояние job.
      */
     public MigrationJobResponse start() {
+        if (migrationRunService.mode() == MigrationMode.INITIAL_LOAD) {
+            return initialLoadMigrationService.startAsync();
+        }
+
         if (migrationRunService.isRunning()) {
             throw new MigrationConflictException("Уже выполняется другой запуск миграции");
         }
@@ -75,6 +82,10 @@ public class MigrationJobManager {
      * Возвращает состояние job.
      */
     public MigrationJobResponse get(String jobId) {
+        if (migrationRunService.mode() == MigrationMode.INITIAL_LOAD) {
+            return initialLoadMigrationService.getJob(jobId);
+        }
+
         return find(jobId).toResponse();
     }
 
@@ -82,6 +93,10 @@ public class MigrationJobManager {
      * Запрашивает отмену initial-load job между чанками.
      */
     public MigrationJobResponse cancel(String jobId) {
+        if (migrationRunService.mode() == MigrationMode.INITIAL_LOAD) {
+            return initialLoadMigrationService.cancel(jobId);
+        }
+
         MigrationJobState job = find(jobId);
 
         if (job.mode() == MigrationMode.MIRROR) {

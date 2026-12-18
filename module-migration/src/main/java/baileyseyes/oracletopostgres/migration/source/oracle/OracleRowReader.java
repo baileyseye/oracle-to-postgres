@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
  * вместе со схемой источника.
  */
 @Slf4j
-@Component
+@Component("migrationOracleRowReader")
 public class OracleRowReader implements RowReader {
 
     private static final Pattern SIMPLE_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");

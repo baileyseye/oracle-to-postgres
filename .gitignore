@@ -40,5 +40,5 @@ out/
 **/application-local.yaml
 **/application-local.yml
 
-KODA.md
+AGENTS.md
 LIQUIBASE-ARCHITECTURE.md

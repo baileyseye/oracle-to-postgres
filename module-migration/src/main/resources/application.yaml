@@ -22,27 +22,8 @@ migration:
       fail-on-warnings: false
       compare-check-constraints: true
   initial-load:
-    chunk-size: 50000
-    # Демо-дефолт: initial-load начинает с чистого target.
-    # Для production или resume задайте MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false.
-    truncate-target: ${MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET:true}
-    resume: false
-    populate-mapping: false
-    validate: true
-    require-source-idle: true
-    capture-source-scn: true
-    include-tables:
-      - insurance_program_users
-    exclude-tables: []
-    table-mapping: {}
-    column-mapping: {}
-    lob-chunk-size: 10
-    workers: 4
-    retry-max-attempts: 3
-    retry-initial-backoff-ms: 500
-    retry-max-backoff-ms: 5000
-    analyze: true
-    vacuum: false
+    # Доп. шаг поверх barge starter: заполнить migration_entity_map для последующего mirror.
+    populate-mapping: ${MIGRATION_INITIAL_LOAD_POPULATE_MAPPING:false}
   source:
     schema: ${SOURCE_ORACLE_SCHEMA:}
     row-limit: 100
@@ -72,6 +53,68 @@ migration:
       idle-timeout: 600000
       max-lifetime: 1800000
       connection-test-query: SELECT 1
+
+barge:
+  migration:
+    chunk-size: ${MIGRATION_INITIAL_LOAD_CHUNK_SIZE:50000}
+    fetch-size: ${MIGRATION_SOURCE_FETCH_SIZE:1000}
+    parallelism: 1
+    table-parallelism: 1
+    range-parallelism: ${MIGRATION_INITIAL_LOAD_WORKERS:4}
+    max-lob-page-bytes: ${MIGRATION_INITIAL_LOAD_MAX_LOB_PAGE_BYTES:67108864}
+    include-tables:
+      - users
+      - orders
+      - insurance_program_users
+    exclude-tables: []
+    table-mapping: {}
+    column-mapping: {}
+    truncate-before-load: ${MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET:true}
+    resume-enabled: ${MIGRATION_INITIAL_LOAD_RESUME:false}
+    reload-non-resumable-tables: false
+    validate-after-load: ${MIGRATION_INITIAL_LOAD_VALIDATE:true}
+    validate-checksums: ${MIGRATION_INITIAL_LOAD_VALIDATE_CHECKSUMS:true}
+    validate-sequences: true
+    validate-distinct-counts: true
+    fail-on-validation-mismatch: true
+    analyze-after-load: ${MIGRATION_INITIAL_LOAD_ANALYZE:true}
+    vacuum-after-load: ${MIGRATION_INITIAL_LOAD_VACUUM:false}
+    pre-load-sql: ${MIGRATION_INITIAL_LOAD_PRE_LOAD_SQL:}
+    post-load-sql: ${MIGRATION_INITIAL_LOAD_POST_LOAD_SQL:}
+    failure-sql: ${MIGRATION_INITIAL_LOAD_FAILURE_SQL:}
+    source-guard:
+      enabled: ${MIGRATION_INITIAL_LOAD_SOURCE_GUARD_ENABLED:true}
+      require-idle: ${MIGRATION_INITIAL_LOAD_REQUIRE_SOURCE_IDLE:true}
+      capture-scn: ${MIGRATION_INITIAL_LOAD_CAPTURE_SOURCE_SCN:true}
+      fail-on-scn-change: ${MIGRATION_INITIAL_LOAD_FAIL_ON_SCN_CHANGE:true}
+      require-scn: ${MIGRATION_INITIAL_LOAD_REQUIRE_SCN:false}
+    retry:
+      max-attempts: ${MIGRATION_INITIAL_LOAD_RETRY_MAX_ATTEMPTS:3}
+      initial-backoff: ${MIGRATION_INITIAL_LOAD_RETRY_INITIAL_BACKOFF:500ms}
+      max-backoff: ${MIGRATION_INITIAL_LOAD_RETRY_MAX_BACKOFF:5s}
+    source:
+      url: ${SOURCE_ORACLE_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+      username: ${SOURCE_ORACLE_USERNAME:system}
+      password: ${SOURCE_ORACLE_PASSWORD:oracle}
+      schema: ${SOURCE_ORACLE_SCHEMA:}
+      max-pool-size: 10
+      min-idle: 2
+      connection-timeout: 30000
+    target:
+      datasource-bean-name: targetDataSource
+      schema: ${TARGET_POSTGRES_SCHEMA:public}
+      max-pool-size: 10
+      min-idle: 2
+      connection-timeout: 30000
+    audit:
+      table-name: migration_job
+      recover-stale-jobs: true
+      stale-after: 24h
+      heartbeat-interval: 30s
+    bootstrap:
+      enabled: true
+    lock:
+      enabled: true
 
 server:
   port: 8083

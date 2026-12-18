@@ -10,13 +10,13 @@ export const MODE_CARDS: readonly ModeCard[] = [
     title: 'initial-load',
     badge: 'по умолчанию',
     summary:
-      'Остановка писателей Oracle, COPY в пустой target с сохранением source id, ' +
-      'отдельный commit на чанк и validation gate перед cutover.',
+      'Остановка писателей Oracle, план и COPY через barge-spring-boot-starter с сохранением ' +
+      'source id, отдельный commit на чанк и validation gate перед cutover.',
     facts: [
-      'sourceGuard: idle source + SCN',
+      'barge starter: OracleSourceGuard + TablePlanner',
       'COPY: users → orders → generic',
       'source id сохраняется',
-      'resume продолжает с MAX(id)',
+      'resume-enabled продолжает с MAX(pk)',
     ],
   },
   {
@@ -43,17 +43,17 @@ export const MODE_COMPARISON: readonly ModeComparisonRow[] = [
   },
   {
     criterion: 'Консистентность',
-    initialLoad: 'Idle source + SCN; target пуст. FAILED блокирует cutover',
+    initialLoad: 'Idle source + SCN; target пуст. FAILED/422 блокирует cutover',
     mirror: 'Одна target-транзакция; stale по last_seen_run',
   },
   {
     criterion: 'Память',
-    initialLoad: 'COPY-чанки; LOB-чанк 10; heap не зависит от объёма',
+    initialLoad: 'COPY-чанки; max-lob-page-bytes 64 МиБ; heap не зависит от объёма',
     mirror: 'Keyset-страницы 5000; TEMP staging; карты в SQL',
   },
   {
     criterion: 'Продолжение',
-    initialLoad: 'resume=true продолжает с MAX(id)',
+    initialLoad: 'resume-enabled=true продолжает с MAX(pk)',
     mirror: 'Повторный run идемпотентен; resume не нужен',
   },
   {
@@ -68,7 +68,7 @@ export const MODE_COMPARISON: readonly ModeComparisonRow[] = [
   },
   {
     criterion: 'Параллельность',
-    initialLoad: 'workers=4; непересекающиеся range с MAX(key)',
+    initialLoad: 'range-parallelism=4; непересекающиеся range с MAX(key)',
     mirror: 'Нет: одна транзакция',
   },
 ];

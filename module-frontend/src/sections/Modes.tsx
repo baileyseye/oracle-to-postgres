@@ -196,10 +196,10 @@ export function Modes() {
                 почему initial-load — дефолт
               </p>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted/85">
-                Один проход COPY без upsert/adoption/stale, коммит на чанк,
-                resume с MAX(id) и validation, которая блокирует запуск
-                приложения при расхождении. mirror оправдан, когда простой
-                недопустим.
+                Один проход COPY через barge starter без upsert/adoption/stale,
+                коммит на чанк, resume-enabled с MAX(pk), агрегаты, SHA-256
+                checksums и validation, которая блокирует запуск приложения
+                при расхождении. mirror оправдан, когда простой недопустим.
               </p>
             </div>
             <a

@@ -117,7 +117,9 @@ LIVE-консоль в секции `#api` открывает три опера�
 Async job опрашивается каждые 2 секунды. Панель показывает `phase`, `table`,
 `lastId`, `rowsLoaded`, `sourceMaxId`, `sourceScn`, `sourceIdle`,
 `tablesTotal`, `tablesCompleted`, `rowsPerSecond`, `etaSeconds`, `report` и
-`error`. Отмена доступна только для `RUNNING` job и не требует `armed`.
+`error`. Для initial-load `lastId`/`sourceMaxId`/`sourceIdle`/`etaSeconds`
+могут быть `null`, а job хранится в audit-таблице `migration_job`. Отмена
+доступна только для `RUNNING` job и не требует `armed`.
 
 Конфликты и отказы показываются человекочитаемо: `409` уже выполняется
 другой запуск, `422` validation не пройдена, `503` недоступен источник,

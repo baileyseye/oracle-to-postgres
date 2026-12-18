@@ -19,281 +19,153 @@ export const CODE_MODULES: readonly CodeModule[] = [
         ),
         language: 'java',
         summary:
-          'Оркестратор initial-load: source guard, pre/post SQL, COPY, validation и mapping.',
+          "Адаптер barge-spring-boot-starter: initial-load, job-снимки и populate-mapping в контракте модуля.",
         snippets: [
           {
             id: 'initial-load-migration-service-snip',
-            title: 'migrateAll()',
-            startLine: 53,
-            endLine: 145,
+            title: 'migrateAll() · startAsync() · getJob() · cancel()',
+            startLine: 79,
+            endLine: 137,
             note:
-              'Полный initial-load: sourceGuard → pre-load.sql → users/orders через parallel COPY → generic tables → restartSequences → post-load.sql → validation. FAILED останавливает cutover.',
+              "migrateAll() вызывает MigrationRunner.runAll(): стартер сам строит план, держит advisory lock, читает Oracle, пишет COPY, ретраит, валидирует и ведёт аудит. startAsync/cancel/getJob делегируют job-снимки стартера; исключения стартера переводятся в коды модуля (409/422/503).",
             code: String.raw`    /**
-     * Выполняет первичную загрузку users, затем orders.
+     * Синхронно запускает initial-load и возвращает отчёт в формате модуля.
      */
-    public MigrationReport migrateAll(MigrationRunContext context) {
-        LocalDateTime startedAt = LocalDateTime.now();
-
-        log.info("Первичная загрузка: chunkSize={}, truncateTarget={}, resume={}, populateMapping={}, "
-                + "validate={}, requireSourceIdle={}",
-            properties.getChunkSize(), properties.isTruncateTarget(), properties.isResume(),
-            properties.isPopulateMapping(), properties.isValidate(), properties.isRequireSourceIdle());
-
-        targetGateway.requireTable(USERS_TABLE);
-        targetGateway.requireTable(ORDERS_TABLE);
-
-        if (properties.isPopulateMapping()) {
-            targetGateway.requireMappingTable();
-        }
-
-        List<InitialLoadTablePlan> genericPlans = planBuilder.buildPlans();
-        context.tablesTotal(2 + genericPlans.size());
-
-        context.phase("SOURCE_CHECK");
-        SourceGuardResult sourceGuardResult = sourceGuard.check();
-        context.sourceScn(sourceGuardResult.scn());
-        context.sourceIdle(sourceGuardResult.idle());
-
-        context.phase("PRE_LOAD_SQL");
-        scriptRunner.runPreLoad(properties.getPreLoadSql());
-
-        context.phase("PREPARE_TARGET");
-        genericInitialLoadService.prepare(genericPlans);
-        loadGateway.prepareTarget(properties.isTruncateTarget(), properties.isResume());
-
-        long usersRead = loadUsers(context);
-        context.tableCompleted();
-        long ordersRead = loadOrders(context);
-        context.tableCompleted();
-
-        context.phase("TABLES");
-        List<TableLoadResult> genericResults = genericInitialLoadService.load(genericPlans, context);
-
-        context.phase("FINALIZING");
-        genericLoadGateway.restartSequences(USERS_TABLE);
-        genericLoadGateway.restartSequences(ORDERS_TABLE);
-
-        context.phase("POST_LOAD_SQL");
-        scriptRunner.runPostLoad(properties.getPostLoadSql());
-
-        MigrationValidationReport validation = null;
-
-        if (properties.isValidate()) {
-            context.phase("VALIDATION");
-            validation = mergeValidation(
-                validationService.validate(),
-                genericValidationService.validate(genericPlans));
-        }
-
-        if (validation != null && !validation.valid()) {
-            MigrationReport failedReport = buildReport(
-                startedAt, usersRead, ordersRead, genericResults, sourceGuardResult, validation);
-
-            throw new MigrationValidationException("Validation initial-load не пройдена. "
-                + "Target нельзя открывать приложению.", failedReport);
-        }
-
-        if (properties.isPopulateMapping()) {
-            context.phase("MAPPING");
-            boolean mappingEmpty = properties.isTruncateTarget() || !properties.isResume();
-            loadGateway.populateMapping(mappingEmpty);
-        }
-
-        if (properties.isAnalyze()) {
-            context.phase("ANALYZE");
-            loadGateway.analyze(USERS_TABLE);
-            loadGateway.analyze(ORDERS_TABLE);
-        }
-
-        if (properties.isVacuum()) {
-            context.phase("VACUUM");
-            genericLoadGateway.vacuum(USERS_TABLE);
-            genericLoadGateway.vacuum(ORDERS_TABLE);
-
-            for (InitialLoadTablePlan plan : genericPlans) {
-                genericLoadGateway.vacuum(plan.targetTable());
-            }
-        }
-
-        MigrationReport report = buildReport(
-            startedAt, usersRead, ordersRead, genericResults, sourceGuardResult, validation);
-
-        log.info("Первичная загрузка Oracle → PostgreSQL завершена: {}", report);
-        return report;
-    }`,
-          },
-        ],
-      },
-      {
-        id: 'initial-load-source-guard',
-        name: 'InitialLoadSourceGuard.java',
-        path:
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadSourceGuard.java',
-        githubUrl: githubBlobUrl(
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/InitialLoadSourceGuard.java',
-        ),
-        language: 'java',
-        summary:
-          'Preflight Oracle: активные сессии в схеме источника и захват SCN.',
-        snippets: [
-          {
-            id: 'initial-load-source-guard-snip',
-            title: 'check() · requireIdleSource() · captureScn()',
-            startLine: 60,
-            endLine: 125,
-            note:
-              'Если require-source-idle=true, активные USER-сессии в схеме источника дают 409. SCN берётся из DBMS_FLASHBACK, fallback — v$database.CURRENT_SCN.',
-            code: String.raw`    /**
-     * Выполняет preflight-проверку источника.
-     */
-    public SourceGuardResult check() {
-        Boolean idle = null;
-
-        if (initialLoadProperties.isRequireSourceIdle()) {
-            requireIdleSource();
-            idle = true;
-        } else {
-            log.warn("Проверка активных сессий Oracle отключена (require-source-idle=false)");
-        }
-
-        Long scn = initialLoadProperties.isCaptureSourceScn() ? captureScn() : null;
-
-        if (scn != null) {
-            log.info("SCN Oracle-источника на старте initial-load: {}", scn);
-        }
-
-        return new SourceGuardResult(scn, idle);
-    }
-
-    private void requireIdleSource() {
-        String schema = normalizeSchema(sourceProperties.getSchema());
-        String sql = schema == null ? ACTIVE_SESSIONS_CURRENT_SCHEMA_SQL : ACTIVE_SESSIONS_SQL;
-        Object[] arguments = schema == null ? new Object[0] : new Object[]{schema};
-
+    public MigrationReport migrateAll() {
         try {
-            List<String> sessions = sourceJdbcTemplate.query(
-                sql,
-                (resultSet, rowNumber) -> "sid=" + resultSet.getLong("sid")
-                    + ", serial=" + resultSet.getLong("serial#")
-                    + ", user=" + resultSet.getString("username")
-                    + ", program=" + resultSet.getString("program")
-                    + ", machine=" + resultSet.getString("machine"),
-                arguments);
+            io.github.baileyseye.migration.core.model.MigrationReport report = migrationRunner.runAll();
 
-            if (!sessions.isEmpty()) {
-                throw new MigrationConflictException(
-                    "В Oracle есть активные сессии в схеме источника: "
-                        + String.join("; ", sessions)
-                        + ". Остановите писателей или задайте require-source-idle=false.");
+            if (initialLoadProperties.isPopulateMapping()) {
+                populateMapping();
             }
-        } catch (DataAccessException exception) {
-            throw new SourceAccessException(
-                "Не удалось проверить активные сессии Oracle (v$session). "
-                    + "Нужны права на v$session или require-source-idle=false.", exception);
+
+            return toMigrationReport(report);
+        } catch (io.github.baileyseye.migration.core.exception.MigrationValidationException exception) {
+            throw new MigrationValidationException(exception.getMessage(), validationFailureReport(exception));
+        } catch (RuntimeException exception) {
+            throw translate(exception);
         }
     }
 
-    private Long captureScn() {
-        try {
-            return sourceJdbcTemplate.queryForObject(
-                "SELECT DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER FROM dual", Long.class);
-        } catch (DataAccessException flashbackException) {
-            log.debug("DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER недоступен: {}",
-                flashbackException.getMessage());
-        }
+    /**
+     * Запускает initial-load в фоне через job executor стартера.
+     */
+    public synchronized MigrationJobResponse startAsync() {
+        ensureNoActiveJob();
 
         try {
-            return sourceJdbcTemplate.queryForObject("SELECT CURRENT_SCN FROM v$database", Long.class);
-        } catch (DataAccessException databaseException) {
-            log.warn("Не удалось получить SCN Oracle-источника: {}", databaseException.getMessage());
-            return null;
+            String jobId = migrationRunner.runAsync();
+            activeJobId.set(jobId);
+            return getJob(jobId);
+        } catch (RuntimeException exception) {
+            throw translate(exception);
+        }
+    }
+
+    /**
+     * Возвращает состояние job из памяти стартера или из audit-таблицы.
+     */
+    public MigrationJobResponse getJob(String jobId) {
+        try {
+            JobSnapshot snapshot = migrationRunner.getJob(jobId);
+            return toJobResponse(snapshot);
+        } catch (RuntimeException exception) {
+            throw translate(exception);
+        }
+    }
+
+    /**
+     * Запрашивает отмену running job между чанками.
+     */
+    public MigrationJobResponse cancel(String jobId) {
+        try {
+            return toJobResponse(migrationRunner.cancel(jobId));
+        } catch (io.github.baileyseye.migration.core.exception.MigrationJobNotFoundException exception) {
+            handleCancelForUnknownOrFinishedJob(jobId);
+            throw translate(exception);
+        } catch (RuntimeException exception) {
+            throw translate(exception);
         }
     }`,
           },
-        ],
-      },
-      {
-        id: 'chunk-retry-executor',
-        name: 'ChunkRetryExecutor.java',
-        path:
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/ChunkRetryExecutor.java',
-        githubUrl: githubBlobUrl(
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/ChunkRetryExecutor.java',
-        ),
-        language: 'java',
-        summary:
-          'Retry/backoff COPY-чанков только для transient-ошибок.',
-        snippets: [
           {
-            id: 'chunk-retry-executor-snip',
-            title: 'execute() · isRetryable() · isTransientSqlState()',
-            startLine: 30,
-            endLine: 93,
+            id: 'initial-load-populate-mapping-snip',
+            title: 'populateMapping()',
+            startLine: 357,
+            endLine: 382,
             note:
-              'Повтор с exponential backoff только для SQLState 08/40/53 и 57P01–57P03. Нарушения unique/FK/CHECK и прикладные исключения не ретраятся.',
-            code: String.raw`    public void execute(String operation, Runnable action) {
-        execute(operation, () -> {
-            action.run();
-            return null;
-        });
-    }
+              "Собственный шаг модуля поверх стартера: после успешной загрузки заполняет migration_entity_map как source_id = target_id. При truncate-before-load=true карта предварительно очищается; ON CONFLICT DO NOTHING делает шаг идемпотентным.",
+            code: String.raw`    private void populateMapping() {
+        String usersTable = qualifiedTable(USERS_TABLE);
+        String ordersTable = qualifiedTable(ORDERS_TABLE);
+        String mappingTable = qualifiedTable(MAPPING_TABLE);
 
-    public <T> T execute(String operation, Supplier<T> action) {
-        int maxAttempts = Math.max(properties.getRetryMaxAttempts(), 1);
-        long backoff = Math.max(properties.getRetryInitialBackoffMs(), 0);
-        long maxBackoff = Math.max(properties.getRetryMaxBackoffMs(), backoff);
-
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return action.get();
-            } catch (RuntimeException exception) {
-                if (attempt >= maxAttempts || !isRetryable(exception)) {
-                    throw exception;
+        try {
+            targetTransactionTemplate.executeWithoutResult(status -> {
+                if (bargeProperties.isTruncateBeforeLoad()) {
+                    targetJdbcTemplate.update("DELETE FROM " + mappingTable);
                 }
 
-                log.warn("Операция '{}' не удалась (попытка {}/{}), повтор через {} мс: {}",
-                    operation, attempt, maxAttempts, backoff, exception.getMessage());
-
-                sleep(backoff);
-                backoff = Math.min(backoff * 2, maxBackoff);
-            }
+                targetJdbcTemplate.update(
+                    "INSERT INTO " + mappingTable
+                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
+                        + " SELECT 'USER', id, id, username, NULL, CURRENT_TIMESTAMP FROM " + usersTable
+                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
+                targetJdbcTemplate.update(
+                    "INSERT INTO " + mappingTable
+                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
+                        + " SELECT 'ORDER', id, id, order_number, NULL, CURRENT_TIMESTAMP FROM " + ordersTable
+                        + " ON CONFLICT (entity_type, source_id) DO NOTHING");
+            });
+        } catch (DataAccessException exception) {
+            throw new TargetAccessException("Не удалось заполнить migration_entity_map", exception);
         }
+    }`,
+          },
+        ],
+      },
+      {
+        id: 'migration-run-service',
+        name: 'MigrationRunService.java',
+        path:
+          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/MigrationRunService.java',
+        githubUrl: githubBlobUrl(
+          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/MigrationRunService.java',
+        ),
+        language: 'java',
+        summary:
+          "Выбор режима migration.mode: INITIAL_LOAD через barge starter или MIRROR через собственную транзакцию.",
+        snippets: [
+          {
+            id: 'migration-run-service-snip',
+            title: 'run() · switch(mode)',
+            startLine: 48,
+            endLine: 71,
+            note:
+              "INITIAL_LOAD уходит в InitialLoadMigrationService → MigrationRunner стартера, MIRROR остаётся в MigrationOrchestrationService. Одинаковый MigrationReport для обоих режимов сохраняет REST-контракт.",
+            code: String.raw`    public MigrationReport run() {
+        return run(MigrationRunContext.noop());
     }
 
-    private boolean isRetryable(Throwable throwable) {
-        for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
-            if (cause instanceof MigrationValidationException
-                || cause instanceof MigrationCancelledException
-                || cause instanceof MigrationConflictException
-                || cause instanceof DataIntegrityViolationException
-                || cause instanceof BadSqlGrammarException) {
-                return false;
-            }
-
-            if (cause instanceof TransientDataAccessException
-                || cause instanceof RecoverableDataAccessException) {
-                return true;
-            }
-
-            if (cause instanceof SQLException sqlException && isTransientSqlState(sqlException.getSQLState())) {
-                return true;
-            }
+    /**
+     * Запускает миграцию с контекстом progress/cancel.
+     */
+    public MigrationReport run(MigrationRunContext context) {
+        if (!executionGuard.tryAcquire()) {
+            throw new MigrationConflictException("Уже выполняется другой запуск миграции");
         }
 
-        return false;
-    }
+        try {
+            MigrationReport report = switch (mode) {
+                case MIRROR -> mirrorMigration.migrateAll();
+                case INITIAL_LOAD -> initialLoadMigration.migrateAll();
+            };
 
-    private boolean isTransientSqlState(String sqlState) {
-        if (sqlState == null) {
-            return false;
+            report.setMode(mode.name());
+            return report;
+        } finally {
+            executionGuard.release();
         }
-
-        return sqlState.startsWith("08")
-            || sqlState.startsWith("40")
-            || sqlState.startsWith("53")
-            || "57P01".equals(sqlState)
-            || "57P02".equals(sqlState)
-            || "57P03".equals(sqlState);
     }`,
           },
         ],
@@ -308,19 +180,23 @@ export const CODE_MODULES: readonly CodeModule[] = [
         ),
         language: 'java',
         summary:
-          'Async job: запуск, прогресс, отмена и хранение состояния в памяти.',
+          "Async jobs: initial-load делегируется стартеру, mirror — состояние в памяти процесса.",
         snippets: [
           {
             id: 'migration-job-manager-snip',
-            title: 'start() · get() · cancel() · execute()',
-            startLine: 44,
-            endLine: 124,
+            title: 'start() · get() · cancel()',
+            startLine: 47,
+            endLine: 119,
             note:
-              '202 + jobId, один активный job на процесс, отмена initial-load между чанками. Mirror и финальные фазы отменить нельзя — 409.',
+              "Для INITIAL_LOAD job-менеджер делегирует start/get/cancel в стартер (job хранится в migration_job, отмена между чанками). Для MIRROR остаётся однопоточный in-memory job: отмена mirror запрещена (409).",
             code: String.raw`    /**
      * Запускает миграцию в фоне и возвращает начальное состояние job.
      */
     public MigrationJobResponse start() {
+        if (migrationRunService.mode() == MigrationMode.INITIAL_LOAD) {
+            return initialLoadMigrationService.startAsync();
+        }
+
         if (migrationRunService.isRunning()) {
             throw new MigrationConflictException("Уже выполняется другой запуск миграции");
         }
@@ -351,6 +227,10 @@ export const CODE_MODULES: readonly CodeModule[] = [
      * Возвращает состояние job.
      */
     public MigrationJobResponse get(String jobId) {
+        if (migrationRunService.mode() == MigrationMode.INITIAL_LOAD) {
+            return initialLoadMigrationService.getJob(jobId);
+        }
+
         return find(jobId).toResponse();
     }
 
@@ -358,6 +238,10 @@ export const CODE_MODULES: readonly CodeModule[] = [
      * Запрашивает отмену initial-load job между чанками.
      */
     public MigrationJobResponse cancel(String jobId) {
+        if (migrationRunService.mode() == MigrationMode.INITIAL_LOAD) {
+            return initialLoadMigrationService.cancel(jobId);
+        }
+
         MigrationJobState job = find(jobId);
 
         if (job.mode() == MigrationMode.MIRROR) {
@@ -377,26 +261,6 @@ export const CODE_MODULES: readonly CodeModule[] = [
 
         job.requestCancel();
         return job.toResponse();
-    }
-
-    private void execute(MigrationJobState job) {
-        try {
-            job.phase("STARTING");
-            MigrationReport report = migrationRunService.run(new MigrationRunContext(job));
-            job.complete(report);
-            log.info("Job миграции {} завершён: {}", job.jobId(), report);
-        } catch (MigrationCancelledException exception) {
-            job.cancel();
-            log.warn("Job миграции {} отменён", job.jobId());
-        } catch (MigrationValidationException exception) {
-            job.fail(exception, exception.getReport());
-            log.error("Job миграции {} не прошёл validation: {}", job.jobId(), exception.getMessage());
-        } catch (Throwable throwable) {
-            job.fail(throwable, null);
-            log.error("Job миграции {} завершился ошибкой", job.jobId(), throwable);
-        } finally {
-            activeJob.compareAndSet(job, null);
-        }
     }`,
           },
         ],
@@ -411,7 +275,7 @@ export const CODE_MODULES: readonly CodeModule[] = [
         ),
         language: 'java',
         summary:
-          'Mirror users: keyset-страницы, staging и stale-удаление.',
+          "Mirror users: keyset-страницы, staging и stale-удаление.",
         snippets: [
           {
             id: 'user-migration-service-snip',
@@ -419,7 +283,7 @@ export const CODE_MODULES: readonly CodeModule[] = [
             startLine: 39,
             endLine: 92,
             note:
-              'Keyset-страницы по id, staging и set-based apply на каждый чанк. Stale users удаляются после orders, чтобы не нарушить FK.',
+              "Keyset-страницы по id, staging и set-based apply на каждый чанк. Stale users удаляются после orders, чтобы не нарушить FK.",
             code: String.raw`    public UserMigrationResult migrate(long runId) {
         targetGateway.requireTable(TABLE);
         targetGateway.requireMappingTable();
@@ -487,7 +351,7 @@ export const CODE_MODULES: readonly CodeModule[] = [
         ),
         language: 'java',
         summary:
-          'Set-based SQL зеркала: update, adoption, insert, mapping и last_seen_run.',
+          "Set-based SQL зеркала: update, adoption, insert, mapping и last_seen_run.",
         snippets: [
           {
             id: 'postgres-chunk-gateway-snip',
@@ -495,7 +359,7 @@ export const CODE_MODULES: readonly CodeModule[] = [
             startLine: 96,
             endLine: 147,
             note:
-              'Set-based SQL: update mapped → adoption по username → insert new → заполнение карты → mark seen. Никаких полных карт в Java.',
+              "Set-based SQL: update mapped → adoption по username → insert new → заполнение карты → markSeenUserMappings. Никаких полных карт в Java.",
             code: String.raw`    /**
      * Применяет staging-чанк пользователей к целевой таблице.
      * <br>
@@ -552,126 +416,61 @@ export const CODE_MODULES: readonly CodeModule[] = [
         ],
       },
       {
-        id: 'initial-load-target-gateway',
-        name: 'InitialLoadTargetGateway.java',
+        id: 'source-datasource-config',
+        name: 'SourceDataSourceConfig.java',
         path:
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/InitialLoadTargetGateway.java',
+          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/source/config/SourceDataSourceConfig.java',
         githubUrl: githubBlobUrl(
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/target/service/InitialLoadTargetGateway.java',
+          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/source/config/SourceDataSourceConfig.java',
         ),
         language: 'java',
         summary:
-          'COPY в target с сохранением source id и опциональным populate-mapping.',
+          "DataSource источника и псевдоним для переиспользования пула barge starter.",
         snippets: [
           {
-            id: 'initial-load-target-gateway-snip',
-            title: 'copyUsers() · copyOrders() · populateMapping() · analyze() · copy()',
-            startLine: 118,
-            endLine: 220,
+            id: 'source-datasource-config-snip',
+            title: 'sourceDataSource() · oracleSourceDataSource()',
+            startLine: 12,
+            endLine: 49,
             note:
-              'COPY FROM STDIN с сохранением id; source id = target id. populateMapping нужен только для последующего mirror. COPY-ошибки ограничений дают 409.',
-            code: String.raw`    /**
-     * Загружает чанк пользователей через COPY, сохраняя source id.
-     */
-    public long copyUsers(List<UserRow> rows) {
-        StringBuilder csv = new StringBuilder(rows.size() * 160);
+              "sourceDataSource остаётся @Primary. Псевдоним oracleSourceDataSource нужен barge starter, чтобы не создавать второй пул Oracle и использовать тот же Hikari.",
+            code: String.raw`/**
+ * Явная конфигурация DataSource источника.
+ * <br>
+ * Нужна потому, что в приложении два DataSource:
+ * Oracle-источник и PostgreSQL-приёмник.
+ */
+@Configuration
+public class SourceDataSourceConfig {
 
-        for (UserRow row : rows) {
-            csv.append(row.sourceId()).append(',')
-                .append(csv(row.username())).append(',')
-                .append(csv(row.email())).append(',')
-                .append(timestamp(row.createdAt())).append(',')
-                .append(timestamp(row.updatedAt())).append('\n');
-        }
+    @Bean
+    @Primary
+    @ConfigurationProperties("spring.datasource.hikari")
+    public HikariDataSource sourceDataSource(SourceDataSourceProperties properties) {
+        HikariDataSource dataSource = new HikariDataSource();
+        dataSource.setJdbcUrl(properties.getUrl());
+        dataSource.setUsername(properties.getUsername());
+        dataSource.setPassword(properties.getPassword());
+        dataSource.setDriverClassName(properties.getDriverClassName());
+        return dataSource;
+    }
 
-        return copy(usersTable, "id, username, email, created_at, updated_at", csv);
+    @Bean
+    @Primary
+    public JdbcTemplate sourceJdbcTemplate(@Qualifier("sourceDataSource") DataSource sourceDataSource,
+                                           MigrationSourceProperties migrationSourceProperties) {
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(sourceDataSource);
+        jdbcTemplate.setFetchSize(migrationSourceProperties.getFetchSize());
+        return jdbcTemplate;
     }
 
     /**
-     * Загружает чанк заказов через COPY, сохраняя source id и source user id.
+     * Псевдоним источника для barge starter: стартер ищет bean с этим именем,
+     * чтобы переиспользовать существующий пул соединений.
      */
-    public long copyOrders(List<OrderRow> rows) {
-        StringBuilder csv = new StringBuilder(rows.size() * 160);
-
-        for (OrderRow row : rows) {
-            csv.append(row.sourceId()).append(',')
-                .append(row.sourceUserId()).append(',')
-                .append(csv(row.orderNumber())).append(',')
-                .append(row.amount().toPlainString()).append(',')
-                .append(csv(row.status())).append(',')
-                .append(timestamp(row.createdAt())).append('\n');
-        }
-
-        return copy(ordersTable, "id, user_id, order_number, amount, status, created_at", csv);
-    }
-
-    /**
-     * Заполняет служебную карту для последующего mirror-режима.
-     * <br>
-     * При сохранении source id соответствие тривиально: source_id = target_id.
-     */
-    public void populateMapping(boolean mappingEmpty) {
-        if (!tableExists(MAPPING_TABLE)) {
-            throw new TargetAccessException("Таблица migration_entity_map отсутствует. "
-                + "Создайте схему или отключите populate-mapping.");
-        }
-
-        String conflictClause = mappingEmpty
-            ? ""
-            : " ON CONFLICT (entity_type, source_id) DO NOTHING";
-
-        try {
-            targetTransactionTemplate.executeWithoutResult(status -> {
-                targetJdbcTemplate.update(
-                    "INSERT INTO " + mappingTable
-                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
-                        + " SELECT 'USER', id, id, username, NULL, CURRENT_TIMESTAMP FROM " + usersTable
-                        + conflictClause);
-
-                targetJdbcTemplate.update(
-                    "INSERT INTO " + mappingTable
-                        + " (entity_type, source_id, target_id, source_key, last_seen_run, updated_at)"
-                        + " SELECT 'ORDER', id, id, order_number, NULL, CURRENT_TIMESTAMP FROM " + ordersTable
-                        + conflictClause);
-            });
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException("Не удалось заполнить migration_entity_map", exception);
-        }
-    }
-
-    /**
-     * Обновляет статистику планировщика после загрузки.
-     */
-    public void analyze(String table) {
-        try {
-            targetJdbcTemplate.execute("ANALYZE " + qualifiedTable(table));
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException(
-                "Не удалось выполнить ANALYZE таблицы '" + table + "'", exception);
-        }
-    }
-
-    private long copy(String table, String columns, CharSequence data) {
-        String sql = "COPY " + table + " (" + columns + ") FROM STDIN WITH (FORMAT csv, NULL '')";
-
-        try {
-            Long copied = targetJdbcTemplate.execute((ConnectionCallback<Long>) connection -> {
-                try {
-                    PGConnection pgConnection = connection.unwrap(PGConnection.class);
-                    return pgConnection.getCopyAPI().copyIn(sql, new StringReader(data.toString()));
-                } catch (IOException exception) {
-                    throw new SQLException("Не удалось прочитать CSV для COPY", exception);
-                }
-            });
-
-            return copied == null ? 0 : copied;
-        } catch (DataIntegrityViolationException exception) {
-            throw new MigrationConflictException("COPY в таблицу '" + table
-                + "' нарушает уникальность, FK или check-constraint", exception);
-        } catch (DataAccessException exception) {
-            throw new TargetAccessException(
-                "Не удалось выполнить COPY в таблицу '" + table + "'", exception);
-        }
+    @Bean(name = "oracleSourceDataSource")
+    public DataSource oracleSourceDataSource(@Qualifier("sourceDataSource") DataSource sourceDataSource) {
+        return sourceDataSource;
     }`,
           },
         ],
@@ -686,15 +485,15 @@ export const CODE_MODULES: readonly CodeModule[] = [
         ),
         language: 'java',
         summary:
-          'Keyset-чтение Oracle с ROWNUM и range-границами.',
+          "Keyset-чтение Oracle с ROWNUM для preview и mirror-режима.",
         snippets: [
           {
             id: 'oracle-row-reader-snip',
             title: 'readRows() · readRowsAfter()',
             startLine: 51,
-            endLine: 91,
+            endLine: 92,
             note:
-              'Keyset через WHERE key > ? ORDER BY key и ROWNUM <= ?. Для range-загрузки добавлены maxKey и список колонок; имена ключей проверяются regex.',
+              "Keyset через WHERE key > ? ORDER BY key и ROWNUM <= ?. Используется REST-preview и mirror-режимом; initial-load читает данные своим OracleRowReader из barge starter.",
             code: String.raw`    @Override
     public List<Map<String, Object>> readRows(String table, int limit) {
         String qualifiedTable = metadataProvider.qualifiedTableName(table);
@@ -735,344 +534,8 @@ export const CODE_MODULES: readonly CodeModule[] = [
             qualifiedTable, afterKey, maxKey, safeLimit);
 
         return executeQuery(sql, table, afterKey, maxKey, safeLimit);
-    }`,
-          },
-        ],
-      },
-      {
-        id: 'generic-initial-load-validation',
-        name: 'GenericInitialLoadValidationService.java',
-        path:
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/GenericInitialLoadValidationService.java',
-        githubUrl: githubBlobUrl(
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/GenericInitialLoadValidationService.java',
-        ),
-        language: 'java',
-        summary:
-          'Validation generic-таблиц: counts, агрегаты, nulls и orphan-FK.',
-        snippets: [
-          {
-            id: 'generic-initial-load-validation-snip',
-            title: 'validate() · validateTable() · aggregates() · validateForeignKeys()',
-            startLine: 59,
-            endLine: 188,
-            note:
-              'Counts, min/max/sum ключа, суммы/длины/null-поля и orphan-FK. Каждая проверка — ValidationCheck; любой false делает отчёт невалидным.',
-            code: String.raw`    public MigrationValidationReport validate(List<InitialLoadTablePlan> plans) {
-        List<ValidationCheck> checks = new ArrayList<>();
-
-        for (InitialLoadTablePlan plan : plans) {
-            validateTable(plan, checks);
-            validateForeignKeys(plan, checks);
-        }
-
-        boolean valid = checks.stream().allMatch(ValidationCheck::passed);
-
-        if (valid) {
-            log.info("Generic validation пройдена: таблиц={}, проверок={}", plans.size(), checks.size());
-        } else {
-            log.error("Generic validation не пройдена: {}", checks.stream()
-                .filter(check -> !check.passed())
-                .map(check -> check.name() + " source=" + check.sourceValue()
-                    + " target=" + check.targetValue())
-                .toList());
-        }
-
-        return new MigrationValidationReport(valid, checks);
     }
-
-    private void validateTable(InitialLoadTablePlan plan, List<ValidationCheck> checks) {
-        String sourceTable = metadataProvider.qualifiedTableName(plan.sourceTable());
-        String targetTable = qualifiedTable(plan.targetTable());
-        List<Aggregate> sourceAggregates = aggregates(plan, true);
-        List<Aggregate> targetAggregates = aggregates(plan, false);
-
-        TableStats source = stats(sourceJdbcTemplate, sourceTable, sourceAggregates, true);
-        TableStats target = stats(targetJdbcTemplate, targetTable, targetAggregates, false);
-
-        checks.add(check(plan.targetTable() + ".count", source.count(), target.count(),
-            source.count() == target.count()));
-
-        for (Aggregate aggregate : sourceAggregates) {
-            BigDecimal sourceValue = source.values().get(aggregate.name());
-            BigDecimal targetValue = target.values().get(aggregate.name());
-            boolean passed = equalDecimal(sourceValue, targetValue);
-
-            checks.add(check(plan.targetTable() + "." + aggregate.name(), sourceValue, targetValue, passed));
-        }
-    }
-
-    private List<Aggregate> aggregates(InitialLoadTablePlan plan, boolean source) {
-        List<Aggregate> aggregates = new ArrayList<>();
-        String keyColumn = source ? plan.sourceKeyColumn() : plan.targetKeyColumn();
-
-        if (plan.keyset()) {
-            aggregates.add(new Aggregate("key.min", "MIN(" + quote(keyColumn) + ")"));
-            aggregates.add(new Aggregate("key.max", "MAX(" + quote(keyColumn) + ")"));
-            aggregates.add(new Aggregate("key.sum", "SUM(" + quote(keyColumn) + ")"));
-        }
-
-        for (TableColumnPlan column : plan.columns()) {
-            String name = source ? column.sourceColumn() : column.targetColumn();
-
-            if (NUMERIC_TYPES.contains(column.targetJdbcType())) {
-                aggregates.add(new Aggregate(column.targetColumn() + ".sum", "SUM(" + quote(name) + ")"));
-            } else if (TEXT_TYPES.contains(column.targetJdbcType())) {
-                aggregates.add(new Aggregate(column.targetColumn() + ".length",
-                    "SUM(LENGTH(" + quote(name) + "))"));
-            }
-
-            aggregates.add(new Aggregate(column.targetColumn() + ".nulls",
-                "SUM(CASE WHEN " + quote(name) + " IS NULL THEN 1 ELSE 0 END)"));
-        }
-
-        return aggregates;
-    }
-
-    private TableStats stats(JdbcTemplate jdbcTemplate, String table, List<Aggregate> aggregates,
-                             boolean source) {
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) AS cnt");
-
-        for (int index = 0; index < aggregates.size(); index++) {
-            sql.append(", ").append(aggregates.get(index).expression())
-                .append(" AS a").append(index);
-        }
-
-        sql.append(" FROM ").append(table);
-
-        try {
-            return jdbcTemplate.queryForObject(sql.toString(), (resultSet, rowNumber) -> {
-                Map<String, BigDecimal> values = new LinkedHashMap<>();
-
-                for (int index = 0; index < aggregates.size(); index++) {
-                    values.put(aggregates.get(index).name(), resultSet.getBigDecimal("a" + index));
-                }
-
-                return new TableStats(resultSet.getLong("cnt"), values);
-            });
-        } catch (DataAccessException exception) {
-            if (source) {
-                throw new SourceAccessException("Не удалось выполнить validation source-таблицы '"
-                    + table + "'", exception);
-            }
-
-            throw new TargetAccessException("Не удалось выполнить validation target-таблицы '"
-                + table + "'", exception);
-        }
-    }
-
-    private void validateForeignKeys(InitialLoadTablePlan plan, List<ValidationCheck> checks) {
-        for (ForeignKeyMetadata foreignKey : targetGateway.foreignKeys(plan.targetTable())) {
-            String child = qualifiedTable(plan.targetTable());
-            String parent = qualifiedTable(foreignKey.referencedTable());
-            StringBuilder join = new StringBuilder();
-
-            for (int index = 0; index < foreignKey.columns().size(); index++) {
-                if (index > 0) {
-                    join.append(" AND ");
-                }
-
-                join.append("c.").append(quote(foreignKey.columns().get(index)))
-                    .append(" = p.").append(quote(foreignKey.referencedColumns().get(index)));
-            }
-
-            String notNullColumn = quote(foreignKey.columns().getFirst());
-            String sql = "SELECT COUNT(*) FROM " + child + " c"
-                + " LEFT JOIN " + parent + " p ON " + join
-                + " WHERE p." + quote(foreignKey.referencedColumns().getFirst()) + " IS NULL"
-                + " AND c." + notNullColumn + " IS NOT NULL";
-
-            Long orphans = targetJdbcTemplate.queryForObject(sql, Long.class);
-            long count = orphans == null ? 0 : orphans;
-            checks.add(check(plan.targetTable() + "." + foreignKey.name() + ".orphans",
-                0, count, count == 0));
-        }
-    }`,
-          },
-        ],
-      },
-      {
-        id: 'parallel-table-load-service',
-        name: 'ParallelTableLoadService.java',
-        path:
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/ParallelTableLoadService.java',
-        githubUrl: githubBlobUrl(
-          'module-migration/src/main/java/baileyseyes/oracletopostgres/migration/service/ParallelTableLoadService.java',
-        ),
-        language: 'java',
-        summary:
-          'Параллельные range-загрузки с per-range checkpoint MAX(id).',
-        snippets: [
-          {
-            id: 'parallel-table-load-service-snip',
-            title: 'load() · loadRange() · readAndWrite() · ranges()',
-            startLine: 38,
-            endLine: 200,
-            note:
-              'MIN/MAX делятся на непересекающиеся диапазоны, каждый worker коммитит свои COPY-чанки. Resume диапазона — MAX(key) внутри диапазона.',
-            code: String.raw`    /**
-     * Загружает таблицу и возвращает число прочитанных строк.
-     */
-    public long load(TableRangeLoadSpec spec, MigrationRunContext context) {
-        long sourceMin = rowReader.minKey(spec.sourceTable(), spec.sourceKeyColumn());
-        long sourceMax = rowReader.maxKey(spec.sourceTable(), spec.sourceKeyColumn());
-
-        if (sourceMin == Long.MIN_VALUE && sourceMax == Long.MIN_VALUE) {
-            log.info("Parallel initial-load {}: таблица пуста", spec.targetTable());
-            return 0;
-        }
-
-        int workers = Math.max(properties.getWorkers(), 1);
-        List<Range> ranges = ranges(sourceMin, sourceMax, workers);
-        ExecutorService executor = Executors.newFixedThreadPool(ranges.size(), threadFactory(spec.targetTable()));
-        AtomicLong totalRows = new AtomicLong();
-        AtomicLong lastId = new AtomicLong(Long.MIN_VALUE);
-        AtomicReference<Throwable> failure = new AtomicReference<>();
-        AtomicBoolean stopping = new AtomicBoolean();
-        List<Future<?>> futures = new ArrayList<>();
-
-        log.info("Parallel initial-load {}: workers={}, ranges={}, source={}..{}",
-            spec.targetTable(), ranges.size(), ranges.size(), sourceMin, sourceMax);
-
-        for (Range range : ranges) {
-            futures.add(executor.submit(() -> {
-                loadRange(spec, range, context, totalRows, lastId, sourceMax, failure, stopping);
-                return null;
-            }));
-        }
-
-        try {
-            for (Future<?> future : futures) {
-                future.get();
-            }
-        } catch (ExecutionException exception) {
-            failure.compareAndSet(null, exception.getCause());
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            failure.compareAndSet(null, new MigrationException(
-                "Параллельная initial-load прервана", exception));
-        } finally {
-            stopping.set(true);
-
-            if (failure.get() != null) {
-                futures.forEach(future -> future.cancel(true));
-            }
-
-            executor.shutdownNow();
-        }
-
-        Throwable throwable = failure.get();
-
-        if (throwable instanceof RuntimeException runtimeException) {
-            throw runtimeException;
-        }
-
-        if (throwable instanceof Error error) {
-            throw error;
-        }
-
-        if (throwable != null) {
-            throw new MigrationException("Ошибка параллельной initial-load", throwable);
-        }
-
-        log.info("Parallel initial-load {} завершён: {} строк", spec.targetTable(), totalRows.get());
-        return totalRows.get();
-    }
-
-    private void loadRange(TableRangeLoadSpec spec,
-                           Range range,
-                           MigrationRunContext context,
-                           AtomicLong totalRows,
-                           AtomicLong lastId,
-                           long sourceMax,
-                           AtomicReference<Throwable> failure,
-                           AtomicBoolean stopping) {
-        long after = properties.isResume()
-            ? spec.resume().maxKeyBetween(spec.targetTable(), spec.targetKeyColumn(), range.from(), range.to())
-            : before(range.from());
-
-        if (after == Long.MIN_VALUE) {
-            after = before(range.from());
-        }
-
-        try {
-            while (!stopping.get() && failure.get() == null) {
-                context.checkCancelled();
-
-                long pageAfter = after;
-                List<Map<String, Object>> page = retryExecutor.execute(
-                    "parallel initial-load " + spec.targetTable(),
-                    () -> readAndWrite(spec, pageAfter, range.to()));
-
-                if (page.isEmpty()) {
-                    return;
-                }
-
-                Long nextValue = RowValues.asLong(page.getLast(), spec.sourceKeyColumn());
-
-                if (nextValue == null) {
-                    throw new MigrationException("В строке отсутствует ключевая колонка "
-                        + spec.sourceKeyColumn());
-                }
-
-                long next = nextValue;
-
-                after = next;
-                long loaded = totalRows.addAndGet(page.size());
-                lastId.accumulateAndGet(next, Math::max);
-                context.progress(spec.targetTable(), lastId.get(), loaded, sourceMax);
-            }
-        } catch (Throwable throwable) {
-            failure.compareAndSet(null, throwable);
-            stopping.set(true);
-        }
-    }
-
-    private List<Map<String, Object>> readAndWrite(TableRangeLoadSpec spec, long after, long to) {
-        List<Map<String, Object>> page = rowReader.readRowsAfter(
-            spec.sourceTable(), spec.sourceKeyColumn(), after, to,
-            spec.chunkSize(), spec.sourceColumns());
-
-        if (page.isEmpty()) {
-            return page;
-        }
-
-        targetTransactionTemplate.executeWithoutResult(status -> {
-            long copied = spec.writer().write(page);
-
-            if (copied != page.size()) {
-                throw new MigrationException("COPY " + spec.targetTable() + " загрузил "
-                    + copied + " строк вместо " + page.size());
-            }
-        });
-
-        return page;
-    }
-
-    private List<Range> ranges(long sourceMin, long sourceMax, int workers) {
-        if (sourceMin == sourceMax || workers <= 1) {
-            return List.of(new Range(sourceMin, sourceMax));
-        }
-
-        long span = sourceMax - sourceMin;
-        long count = Math.min(workers, Math.max(span + 1, 1));
-        long step = Math.max(span / count + 1, 1);
-        List<Range> ranges = new ArrayList<>();
-        long from = sourceMin;
-
-        for (int index = 0; index < count && from <= sourceMax; index++) {
-            long to = index == count - 1 ? sourceMax : Math.min(from + step - 1, sourceMax);
-
-            if (to < from) {
-                to = sourceMax;
-            }
-
-            ranges.add(new Range(from, to));
-            from = to + 1;
-        }
-
-        return ranges;
-    }`,
+`,
           },
         ],
       },

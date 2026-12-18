@@ -98,7 +98,7 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     port: '1521',
     description:
       'Источник данных. В демо-схеме живут users, orders и insurance_program_users. ' +
-      'Перед initial-load sourceGuard проверяет активные сессии и фиксирует SCN.',
+      'Перед initial-load OracleSourceGuard стартера проверяет активные сессии и фиксирует SCN.',
     footer: 'schema: SYSTEM',
     keyItemsLabel: 'Ключевые таблицы',
     keyItems: [
@@ -116,7 +116,8 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     modeNotes: {
       'initial-load':
         'Проверка v$session и захват SCN выполняются до первого COPY. ' +
-        'Окружение обязано быть остановлено, иначе sourceGuard вернёт 409.',
+        'Окружение обязано быть остановлено, иначе OracleSourceGuard вернёт 409; ' +
+        'изменение SCN во время загрузки тоже фатально.',
       mirror:
         'Зеркальный режим работает без остановки: строки читаются keyset-страницами, ' +
         'а stale-строки удаляются по last_seen_run.',
@@ -136,8 +137,9 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     apiPrefix: '/api/v1/migration',
     description:
       'Читает Oracle через sourceJdbcTemplate и пишет в готовую PostgreSQL-схему ' +
-      'через targetJdbcTemplate. Таблицы не создаёт: запускается после того, как ' +
-      'схему подготовил Liquibase или schema-мигратор. Владеет async-job initial-load.',
+      'через targetJdbcTemplate. Пользовательские таблицы не создаёт: запускается после того, как ' +
+      'схему подготовил Liquibase или schema-мигратор; initial-load выполняет barge-spring-boot-starter, ' +
+      'он же создаёт audit-таблицы migration_job*.',
     footer: 'маршрут данных',
     keyItemsLabel: 'Ключевые классы',
     keyItems: [
@@ -154,8 +156,9 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     accent: 'magenta',
     modeNotes: {
       'initial-load':
-        'Пишет COPY-чанками напрямую в target, сохраняет source id и коммитит ' +
-        'каждый чанк отдельно. Upsert, adoption и stale не используются.',
+        'barge starter строит strict-план, читает keyset/range чанками, пишет COPY в target, ' +
+        'сохраняет source id, ретраит transient-ошибки и коммитит каждый чанк отдельно. ' +
+        'Upsert, adoption и stale не используются.',
       mirror:
         'Читает keyset-страницы, загружает их в TEMP staging и применяет set-based ' +
         'upsert/adoption/stale. Все записи target идут в одной транзакции.',
@@ -267,7 +270,7 @@ export const ARCHITECTURE_NODES: readonly ArchitectureNode[] = [
     modeNotes: {
       'initial-load':
         'Target должен быть пуст перед первым запуском либо очищен через ' +
-        'truncate-target=true. Повтор после падения продолжается с MAX(id) при resume=true.',
+        'truncate-before-load=true. Повтор после падения продолжается с MAX(pk) при resume-enabled=true.',
       mirror:
         'Target-таблицы уже готовы; upsert обновляет управляемые строки, ' +
         'adoption находит существующие по source_key.',

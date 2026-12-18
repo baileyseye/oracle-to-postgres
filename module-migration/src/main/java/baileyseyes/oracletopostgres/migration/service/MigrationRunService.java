@@ -60,7 +60,7 @@ public class MigrationRunService {
         try {
             MigrationReport report = switch (mode) {
                 case MIRROR -> mirrorMigration.migrateAll();
-                case INITIAL_LOAD -> initialLoadMigration.migrateAll(context);
+                case INITIAL_LOAD -> initialLoadMigration.migrateAll();
             };
 
             report.setMode(mode.name());

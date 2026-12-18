@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
  * от того, какие именно объекты заведены в схеме.
  */
 @Slf4j
-@Component
+@Component("migrationOracleMetadataProvider")
 public class OracleMetadataProvider implements MetadataProvider {
 
     private static final String TABLE_TYPE = "TABLE";

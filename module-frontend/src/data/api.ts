@@ -128,8 +128,8 @@ const MIGRATION_ENDPOINTS: readonly ApiEndpoint[] = [
     path: '/api/v1/migration/run/{jobId}',
     title: 'Статус async job',
     description:
-      'phase, table, lastId, rowsLoaded, sourceMaxId, sourceScn, sourceIdle, ' +
-      'tablesTotal, tablesCompleted, rowsPerSecond, etaSeconds, report и error.',
+      'phase, table, rowsLoaded, sourceScn, tablesTotal, tablesCompleted, report и error. ' +
+      'Для initial-load lastId/sourceMaxId/sourceIdle/etaSeconds могут быть null; job хранится в migration_job.',
     responseType: 'MigrationJobResponse',
     successStatus: 200,
     responseCodes: [200, 404],

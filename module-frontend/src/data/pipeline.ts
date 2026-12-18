@@ -7,16 +7,17 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'PLAN',
     title: 'План таблиц и FK-порядок',
     summary:
-      'Строит план generic-таблиц по DatabaseMetaData, исключает users/orders ' +
-      'и сортирует таблицы по зависимостям.',
+      'TablePlanner из barge starter читает metadata Oracle и target, строит план колонок ' +
+      'и сортирует таблицы по FK-зависимостям.',
     details: [
-      'Учитывает include-tables, exclude-tables, table-mapping и column-mapping.',
-      'Таблицы с одиночным integer PK идут через keyset; остальные — потоковым чтением.',
+      'barge.migration.include-tables, exclude-tables, table-mapping и column-mapping.',
+      'Строгий план: отсутствующая target-таблица/колонка, неизвестный тип, сужающий mapping или пустой план — ошибка.',
+      'Таблицы с одиночным integer PK идут через keyset/range; остальные — потоковым чтением.',
       'Parent-таблицы загружаются раньше child, чтобы не нарушить FK.',
     ],
     note:
       'План не создаёт схему. Все target-таблицы должны быть созданы Liquibase ' +
-      'или module-schema-migration до запуска.',
+      'или module-schema-migration до запуска; dry-run доступен через MigrationRunner.plan().',
     snippet: PIPELINE_SNIPPETS.plan,
   },
   {
@@ -24,12 +25,12 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'SOURCE_CHECK',
     title: 'Preflight источника и SCN',
     summary:
-      'Проверяет отсутствие активных пользовательских сессий в схеме источника ' +
-      'и фиксирует SCN Oracle.',
+      'OracleSourceGuard стартера проверяет активные сессии в схеме источника, ' +
+      'фиксирует SCN и повторно проверяет изменение SCN после validation.',
     details: [
-      'require-source-idle=true: активные USER-сессии дают 409 и останавливают запуск.',
+      'source-guard.require-idle=true: активные USER-сессии дают 409 и останавливают запуск.',
       'SCN берётся через DBMS_FLASHBACK; fallback — CURRENT_SCN из v$database.',
-      'Ошибка доступа к v$session возвращает 503, показывая, что источник недоступен.',
+      'fail-on-scn-change=true (по умолчанию) переводит job в FAILED при изменении SCN.',
     ],
     note:
       'Без остановленных writers нельзя гарантировать snapshot. SCN фиксирует ' +
@@ -44,9 +45,9 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
       'Идемпотентно снимает FK и unique перед COPY, чтобы не платить за проверки ' +
       'на каждой вставке. PK остаётся.',
     details: [
-      'Скрипт задаётся через initial-load.pre-load-sql и выполняется InitialLoadScriptRunner.',
+      'Скрипт задаётся через barge.migration.pre-load-sql и выполняется SqlScriptRunner стартера.',
       'Для public используется public-pre-load.sql; для auto_migration — auto-migration-pre-load.sql.',
-      'DROP CONSTRAINT IF EXISTS позволяет безопасно повторить шаг после падения.',
+      'DROP CONSTRAINT IF EXISTS позволяет безопасно повторить шаг после падения; failure-sql компенсирует сбой.',
     ],
     note:
       'PK не удаляется: он нужен для идентификации и относительно дешёв при COPY. ' +
@@ -58,12 +59,12 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'USERS',
     title: 'users: keyset + COPY',
     summary:
-      'Читает users keyset-страницами по id и пишет COPY с сохранением source id. ' +
-      'Каждый чанк коммитится отдельно.',
+      'OracleRowReader стартера читает users keyset-чанками по id; PostgresTargetWriter ' +
+      'пишет COPY с сохранением source id. Каждый чанк коммитится отдельно.',
     details: [
-      'Диапазон MIN(id)..MAX(id) делится между workers; по умолчанию workers=4.',
-      'Каждый worker читает WHERE id > ? AND id <= ? ORDER BY id с ROWNUM <= chunkSize.',
-      'COPY получает явный список колонок с id; resume продолжает с MAX(id) в target.',
+      'Диапазон MIN(id)..MAX(id) делится на range-parallelism диапазонов; по умолчанию 4.',
+      'Keyset-чтение: WHERE id > ? ORDER BY id с Oracle fetch-size.',
+      'COPY получает явный список колонок с id; resume-enabled продолжает с MAX(pk) в target.',
     ],
     note:
       'Source id сохраняются как есть. Это checkpoint initial-load и основа для ' +
@@ -75,12 +76,12 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'ORDERS',
     title: 'orders: COPY с user_id',
     summary:
-      'Переносит orders после users, сохраняя id и source user_id. FK-порядок ' +
-      'гарантирует, что пользователи уже в target.',
+      'Планировщик ставит orders после users по FK; writer пишет строки через COPY ' +
+      'с сохранением id и source user_id.',
     details: [
-      'Keyset-страницы по id и COPY с колонками id, user_id, order_number, amount, status, created_at.',
-      'При truncate-target таблица очищается вместе с users и migration_entity_map.',
-      'При resume загрузка продолжается с MAX(id) в target.',
+      'Колонки план-билдера: id, user_id, order_number, amount, status, created_at.',
+      'При truncate-before-load очищаются таблицы из плана; migration_entity_map очищает populate-mapping.',
+      'При resume-enabled загрузка продолжается с MAX(pk) в target.',
     ],
     note:
       'В initial-load target-транзакция не одна: каждый COPY-чанк коммитится отдельно, ' +
@@ -90,19 +91,19 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
   {
     id: 'generic',
     kicker: 'TABLES',
-    title: 'Generic-таблицы и LOB',
+    title: 'Типы, таблицы и LOB',
     summary:
-      'Остальные таблицы читаются по именам колонок; LOB-таблицы используют ' +
-      'уменьшенный chunk, а не общий chunk-size.',
+      'TablePlanner проверяет типы Oracle → PostgreSQL по allow-list и правилам совместимости, ' +
+      'а writer пишет остальные таблицы тем же COPY-конвейером.',
     details: [
-      'По умолчанию include-tables содержит insurance_program_users; пустой список означает все таблицы.',
-      'Keyset-таблицы идут через range-загрузку; остальные — потоковым чтением.',
-      'Таблицы с LOB читаются чанком lob-chunk-size (по умолчанию 10).',
-      'Для каждой generic-таблицы отдельно синхронизируются sequences и выполняется ANALYZE.',
+      'Демо include-tables: users, orders, insurance_program_users; неизвестное имя — ошибка.',
+      'NUMBER/VARCHAR2/TIMESTAMP/BOOLEAN и LOB проходят через OracleToPostgresTypeMapper и strict compatibility.',
+      'Память LOB-страницы ограничивает max-lob-page-bytes (64 МиБ по умолчанию, 0 отключает).',
+      'После каждой таблицы стартер двигает sequences и выполняет ANALYZE.',
     ],
     note:
-      'Validation для BLOB проверяет count/null, но не побайтовый checksum. ' +
-      'Критичные LOB требуют отдельной сверки.',
+      'Validation сравнивает агрегаты и SHA-256 multiset-чексуммы; BLOB/byte[] в text ' +
+      'хешируется hex-совместимо с COPY.',
     snippet: PIPELINE_SNIPPETS.genericLoad,
   },
   {
@@ -110,12 +111,12 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'FINALIZING',
     title: 'Identity и sequences',
     summary:
-      'Сдвигает identity и nextval-sequences на MAX(id)+1, чтобы приложение могло ' +
-      'вставлять новые строки после cutover.',
+      'PostgresTargetWriter.restartSequences двигает identity/sequence на MAX(pk)+1, ' +
+      'чтобы приложение могло вставлять новые строки после cutover.',
     details: [
-      'Читает identity и nextval-колонки из information_schema.columns.',
-      'Для identity выполняет ALTER COLUMN ... RESTART WITH next.',
-      'Для обычных sequences выполняет setval(..., false), чтобы nextval вернул next.',
+      'Ищет identity и nextval-default sequences по точному имени target-таблицы.',
+      'Для identity и обычных sequences выполняет ALTER SEQUENCE ... RESTART WITH next.',
+      'Sequence двигается только вперёд; MAX=Long.MAX_VALUE даёт понятную ошибку.',
     ],
     note:
       'Без этого шага первая же вставка приложения может получить PK, который уже ' +
@@ -130,9 +131,9 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
       'Опционально заполняет карту source_id = target_id, если после cutover ' +
       'планируется mirror-режим.',
     details: [
-      'Управляется populate-mapping; по умолчанию false.',
-      'Карта заполняется в одной транзакции после загрузки users/orders.',
-      'При повторном запуске с непустой картой используется ON CONFLICT DO NOTHING.',
+      'Управляется migration.initial-load.populate-mapping; по умолчанию false.',
+      'Шаг адаптера InitialLoadMigrationService выполняется в одной транзакции после успешной validation.',
+      'При truncate-before-load=true карта очищается; ON CONFLICT DO NOTHING делает вставку идемпотентной.',
     ],
     note:
       'Включайте только при планируемом mirror. Если mirror не нужен, шаг экономит ' +
@@ -145,16 +146,16 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'POST_LOAD_SQL',
     title: 'Post-load SQL: вернуть ограничения',
     summary:
-      'Восстанавливает unique и FK после COPY, валидирует FK отдельным шагом ' +
-      'и настраивает maintenance_work_mem.',
+      'SqlScriptRunner стартера восстанавливает unique и FK после COPY, валидирует FK ' +
+      'отдельным шагом и настраивает maintenance_work_mem.',
     details: [
       'Для public используется public-post-load.sql; для auto_migration — auto-migration-post-load.sql.',
       'FK создаётся NOT VALID и затем VALIDATE CONSTRAINT, чтобы не блокировать загрузку.',
       'SET LOCAL maintenance_work_mem и max_parallel_maintenance_workers действуют в транзакции script runner.',
     ],
     note:
-      'Скрипт должен быть идемпотентным: при resume он выполнится повторно после ' +
-      'повторного pre-load.',
+      'Скрипт идемпотентен и выполняется в одной транзакции: без CREATE INDEX CONCURRENTLY и VACUUM. ' +
+      'При падении best-effort выполняется failure-sql.',
     snippet: PIPELINE_SNIPPETS.postLoad,
   },
   {
@@ -162,13 +163,13 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     kicker: 'VALIDATION',
     title: 'Validation и gate на запуск',
     summary:
-      'Сверяет counts, min/max/sum, длины, null-поля, orphan-FK и sequences. ' +
-      'FAILED означает стоп.',
+      'CompositeMigrationValidator стартера сверяет агрегаты, SHA-256 multiset-чексуммы ' +
+      'и sequences. FAILED или 422 означают стоп.',
     details: [
-      'Для users/orders проверяются count, minId, maxId, sumId, длины полей и null-поля.',
-      'Для generic-таблиц — count, агрегаты, nulls и orphan-FK по внешним ключам.',
-      'Sequence-проверка требует, чтобы last_value не отставал от MAX(id).',
-      'При valid=false job получает FAILED; приложение нельзя открывать.',
+      'TableStatisticsValidator: counts, min/max/sum, nulls, distinct counts (отключаемо).',
+      'TableChecksumValidator: полный SHA-256-мультимножество по обеим сторонам; TIMESTAMP нормализуется до микросекунд.',
+      'TableSequenceValidator: last_value sequence не отстаёт от MAX(column).',
+      'Результаты пишутся в migration_job и migration_job_table; при mismatch job получает FAILED.',
     ],
     note:
       'Validation — последний gate перед cutover. Ошибку нельзя игнорировать: ' +

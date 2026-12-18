@@ -40,9 +40,9 @@ export const HERO_STATS: readonly HeroStat[] = [
     detail: 'migration.source.chunk-size',
   },
   {
-    value: 10,
-    label: 'строк в LOB-чанке',
-    detail: 'migration.initial-load.lob-chunk-size',
+    value: 64,
+    label: 'МиБ на LOB-страницу',
+    detail: 'barge.migration.max-lob-page-bytes',
   },
 ];
 

@@ -130,7 +130,7 @@ function createSteps(owner: SchemaOwnerId, shell: StartShell): StartStep[] {
           value: `${curlCommand(shell)} -X POST "http://localhost:8083/api/v1/migration/run/async"`,
         },
       ],
-      note: 'В демо-конфиге truncate-target=true: initial-load сам очищает users, orders и migration_entity_map в target-схеме. Для production или resume задайте MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false.',
+      note: 'В демо-конфиге barge.migration.truncate-before-load=true: стартер очищает таблицы из плана (users, orders, insurance_program_users), а populate-mapping отдельно очищает migration_entity_map. Для production или resume задайте MIGRATION_INITIAL_LOAD_TRUNCATE_TARGET=false.',
       noteTone: 'warning',
     },
     {

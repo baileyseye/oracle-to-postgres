@@ -38,4 +38,13 @@ public class SourceDataSourceConfig {
         jdbcTemplate.setFetchSize(migrationSourceProperties.getFetchSize());
         return jdbcTemplate;
     }
+
+    /**
+     * Псевдоним источника для barge starter: стартер ищет bean с этим именем,
+     * чтобы переиспользовать существующий пул соединений.
+     */
+    @Bean(name = "oracleSourceDataSource")
+    public DataSource oracleSourceDataSource(@Qualifier("sourceDataSource") DataSource sourceDataSource) {
+        return sourceDataSource;
+    }
 }
